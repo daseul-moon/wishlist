@@ -58,13 +58,18 @@ function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('o
 
 // ---- 자료 ----
 let D = null;
-const ui = { menu: 'Home', tab: 0, chip: '전체', sub: '전체', q: '', undo: null, link: '' };
+const ui = { menu: 'Home', tab: 0, chip: '전체', sub: '전체', q: '', undo: null, link: '', only: '' };
 const item = id => D.items.find(p => p.id === id), save = id => D.saves.find(s => s.id === id);
 const picked = () => D.items.filter(p => p.picked);
 const shelf = () => picked().filter(p => p.state !== '패스');
 const unsure = () => shelf().filter(p => p.needs_review);
 const found = s => D.items.filter(p => p.save_id === s.id).sort((a, b) => a.at_sec - b.at_sec);
-const toPick = () => D.saves.filter(s => s.status === 'done' && !s.chosen_at && found(s).length);
+// 적은 말만 담는 영상: 후보가 여럿인 것(ask)과 못 찾은 것(miss)
+const asking = s => (!s?.chosen_at && s?.asked?.ask) || [], missing = s => (!s?.chosen_at && s?.asked?.miss) || [];
+const quote = L => L.map(w => `‘${w}’`).join(', ');
+const shown = l => { const s = save(l.id), ids = l.all ? [] : asking(s).flatMap(a => a.ids), L = s ? found(s) : [], some = L.filter(p => ids.includes(p.id)); return some.length ? some : L; };
+const onlyMiss = s => missing(s).length > 0 && !asking(s).length;
+const toPick = () => D.saves.filter(s => s.status === 'done' && !s.chosen_at && found(s).length && !onlyMiss(s));
 async function call(body, to = API) {
   let r;
   try { r = await fetch(to, { method: 'POST', headers: { 'content-type': 'application/json', 'x-save-key': /^[\x20-\x7e]*$/.test(mem.k) ? mem.k : '' }, body: JSON.stringify(body), keepalive: body.do !== 'photo' && body.do !== 'list' }); }
@@ -120,10 +125,11 @@ const View = {
   Home() {
     const L = shelf(), [y, m, d] = today(), seed = [y, m, d].join('-');
     const three = picked().filter(p => p.state !== '패스').map(p => [hash(seed + p.id), p]).sort((a, b) => a[0] - b[0]).slice(0, 3).map(x => x[1]);
-    const working = D.saves.filter(s => s.status === 'working').length, un = unsure().length;
-    const asks = toPick().map(s => `<button class="ask" data-do="open" data-k="Pick" data-id="${s.id}"><span>새로 찾은 제품 ${found(s).length}개, 고르기</span>${GO}</button>`).join('')
+    const reading = D.saves.filter(s => s.status === 'working'), working = reading.length, un = unsure().length;
+    const asks = toPick().map(s => `<button class="ask" data-do="open" data-k="Pick" data-id="${s.id}"><span>${asking(s).length ? `${esc(quote(asking(s).map(a => a.word)))} 후보 ${shown({ id: s.id }).length}개, 고르기` : `새로 찾은 제품 ${found(s).length}개, 고르기`}</span>${GO}</button>`).join('')
       + (un ? `<button class="ask" data-do="open" data-k="Review"><span>확인할 것 ${un}개</span>${GO}</button>` : '')
-      + (working ? `<div class="ask wait">영상 ${working}개를 ${working > 1 ? '차례로 읽고 있어요. 한 개에 1~3분쯤 걸려요' : '읽고 있어요. 3~5분쯤 걸려요'}</div>` : '')
+      + (working ? `<div class="ask wait">영상 ${working}개를 ${working > 1 ? '차례로 읽고 있어요. 한 개에 1~3분쯤 걸려요' : reading[0].wants ? `읽고 ${esc(quote([reading[0].wants]))}만 찾고 있어요. 3~5분쯤 걸려요` : '읽고 있어요. 3~5분쯤 걸려요'}</div>` : '')
+      + D.saves.filter(s => s.status === 'done' && found(s).length && onlyMiss(s)).map(s => `<div class="oops"><b>${esc(s.title || s.url)}</b><p>이 영상에서 못 찾은 것: ${esc(quote(missing(s)))}</p><button data-do="open" data-k="Pick" data-id="${s.id}">전체 ${found(s).length}개에서 고르기</button><button data-do="hide" data-id="${s.id}">지우기</button></div>`).join('')
       + D.saves.filter(s => (s.status === 'failed' && !s.chosen_at) || (s.status === 'done' && !s.chosen_at && !found(s).length)).map(s => `<div class="oops"><b>${esc(s.title || s.url)}</b><p>${s.status === 'failed' ? esc(s.message || '영상을 읽지 못했어요.') : '이 영상에서는 화장품을 찾지 못했어요.'}</p>${s.status === 'failed' ? `<button data-do="again" data-id="${s.id}">다시 읽기</button>` : ''}<button data-do="hide" data-id="${s.id}">지우기</button></div>`).join('');
     let body;
     if (ui.tab) body = `<p class="none-msg">${ui.tab === 1 ? '선물' : '인사이트'} 칸은 다음에 열려요.<br>지금은 화장품부터 쓸 수 있어요.</p>`;
@@ -138,16 +144,16 @@ const View = {
           : `<p class="none-msg">아직 담은 제품이 없어요.<br>${toPick().length ? '맨 위에서 찾은 제품을 골라보세요.' : '영상을 보다가 공유 버튼으로 넣어보세요.'}</p>`)
         + (D.saves.some(s => s.chosen_at) ? `<button class="more" style="margin-top:28px;border-top:1px solid var(--line)" data-do="open" data-k="Videos">공유한 영상에서 다시 고르기${GO}</button>` : '');
     }
-    return `<div class="scroll"><form class="add${ui.link ? ' on' : ''}"><input class="field" data-link aria-label="유튜브 링크" placeholder="유튜브 링크 붙여 넣기" autocomplete="off" value="${esc(ui.link)}"><button class="main">넣기</button></form><div class="asks">${asks}</div>`
+    return `<div class="scroll"><form class="add${ui.link ? ' on' : ''}"><input class="field" data-link aria-label="유튜브 링크" placeholder="유튜브 링크 붙여 넣기" autocomplete="off" value="${esc(ui.link)}"><button class="main">넣기</button><input class="field only" data-only aria-label="이것만 담기" placeholder="이것만 담기: 선크림, 히야 토너 (안 적으면 전체)" maxlength="200" autocomplete="off" value="${esc(ui.only)}"></form><div class="asks">${asks}</div>`
       + (three.length ? `<div class="head"><h1>오늘 다시 볼 ${three.length}개</h1><span>${m}월 ${d}일</span></div><div class="g3 today">${three.map(p => `<button style="background:${toneOf(p)[0]}" data-do="open" data-k="Product" data-id="${p.id}">${art(p)}<b>${esc([p.brand, p.name].filter(Boolean).join(' '))}</b></button>`).join('')}</div>` : '<h1>위시리스트</h1>')
       + `<div class="tabs">${['화장품', '선물', '인사이트'].map((t, i) => `<button data-do="tab" data-v="${i}" aria-pressed="${ui.tab === i}">${t} <span>${i ? '' : L.length || ''}</span></button>`).join('')}</div>${body}</div>${nav('Home')}`;
   },
   Pick(l) {
-    const s = save(l.id), L = s ? found(s) : [];
-    l.on ||= new Set(L.filter(p => p.picked).map(p => p.id));
+    const s = save(l.id), L = shown(l), all = s ? found(s) : [], few = L.length < all.length;
+    l.on ||= new Set(all.filter(p => p.picked).map(p => p.id));
     const n = L.filter(p => l.on.has(p.id)).length;
-    return `<div class="scroll"><button class="icon" data-do="back" aria-label="닫기">${SHUT}</button><h1 class="big" style="margin-top:8px">이 영상에 나온 제품이 ${L.length}개예요.<br>어떤 걸 담을까요?</h1><p class="src">${esc([s?.title, s?.author].filter(Boolean).join(', '))}</p>${/못 읽은|까지만/.test(s?.message || '') ? '<p class="src">영상 일부는 읽지 못했어요.</p>' : ''}`
-      + `<div class="card">${L.map(p => `<button data-do="tick" data-id="${p.id}" aria-pressed="${l.on.has(p.id)}">${art(p)}<span class="txt"><small>${esc([mmss(p.at_sec || 0), kind(p)].filter(Boolean).join(' · '))}</small><b>${esc([p.brand, full(p)].filter(Boolean).join(' '))}</b><em>${esc(p.context)}</em></span><span class="tick"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2.2" aria-hidden="true"><path d="M3 8.5l3.5 3.5L13 4.5"/></svg></span></button>`).join('')}</div></div>`
+    return `<div class="scroll"><button class="icon" data-do="back" aria-label="닫기">${SHUT}</button><h1 class="big" style="margin-top:8px">${few ? `${esc(quote(asking(s).map(a => a.word)))}에 맞는<br>제품이 ${L.length}개예요. 어떤 걸 담을까요?` : `이 영상에 나온 제품이 ${L.length}개예요.<br>어떤 걸 담을까요?`}</h1><p class="src">${esc([s?.title, s?.author].filter(Boolean).join(', '))}</p>${/못 읽은|까지만/.test(s?.message || '') ? '<p class="src">영상 일부는 읽지 못했어요.</p>' : ''}${missing(s).length ? `<p class="src">이 영상에서 못 찾은 것: ${esc(quote(missing(s)))}</p>` : ''}${s?.asked?.fail && !s.chosen_at ? '<p class="src">적은 것만 골라내지 못해서 모두 보여드려요.</p>' : ''}`
+      + `<div class="card">${L.map(p => `<button data-do="tick" data-id="${p.id}" aria-pressed="${l.on.has(p.id)}">${art(p)}<span class="txt"><small>${esc([mmss(p.at_sec || 0), kind(p)].filter(Boolean).join(' · '))}</small><b>${esc([p.brand, full(p)].filter(Boolean).join(' '))}</b><em>${esc(p.context)}</em></span><span class="tick"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2.2" aria-hidden="true"><path d="M3 8.5l3.5 3.5L13 4.5"/></svg></span></button>`).join('')}</div>${few ? `<button class="more" style="margin-top:16px;border-top:1px solid var(--line)" data-do="all">이 영상에 나온 ${all.length}개 모두 보기${GO}</button>` : ''}</div>`
       + `<div class="foot"><button class="main" data-do="pick">${n ? n + '개 담기' : '담지 않고 넘기기'}</button></div>`;
   },
   Videos() {
@@ -262,7 +268,7 @@ const act = {
   async again(_, e) {
     const s = save(e.dataset.id), was = s.status; if (was === 'working') return;
     s.status = 'working'; redraw();
-    try { await write(s.id, { do: 'add', url: s.url }); toast('다시 읽고 있어요.'); }
+    try { await write(s.id, { do: 'add', url: s.url, again: true }); toast('다시 읽고 있어요.'); }
     catch (err) { if (D && save(s.id)) save(s.id).status = was; redraw(); fail(err); }
   },
   async hide(_, e) {
@@ -272,11 +278,12 @@ const act = {
     catch (err) { if (D && save(s.id)) [save(s.id).status, save(s.id).chosen_at] = was; redraw(); fail(err); }
   },
   tick(_, e) { const s = top().on, id = e.dataset.id; s.has(id) ? s.delete(id) : s.add(id); draw(top()); },
+  all() { top().all = true; draw(top()); },
   async pick() {
     const l = top(); if (l.k !== 'Pick') return;
-    const v = save(l.id), L = found(v), was = { at: v.chosen_at, on: L.filter(p => p.picked).map(p => p.id) };
+    const v = save(l.id), L = shown(l), mine = L.map(p => p.id), was = { at: v.chosen_at, on: L.filter(p => p.picked).map(p => p.id) };
     const on = L.filter(p => l.on.has(p.id)).map(p => p.id), off = L.filter(p => !l.on.has(p.id)).map(p => p.id);
-    const put = (ids, at) => { for (const p of found(save(l.id))) p.picked = ids.includes(p.id); save(l.id).chosen_at = at; };
+    const put = (ids, at) => { for (const p of found(save(l.id))) if (mine.includes(p.id)) p.picked = ids.includes(p.id); save(l.id).chosen_at = at; };
     put(on, new Date().toISOString());
     back(() => toast(on.length ? on.length + '개를 담았어요.' : '담지 않고 넘겼어요.'));
     for (const p of L) if (on.includes(p.id) && !was.on.includes(p.id) && p.state === '패스') change(p.id, { state: '관심' }); // 다시 담으면 홈에 보이게 합니다
@@ -305,6 +312,7 @@ const act = {
 document.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b && D && !leaving) act[b.dataset.do]?.(b.dataset.v, b); });
 document.addEventListener('input', e => {
   if (e.target.matches('[data-link]')) ui.link = e.target.value;
+  if (e.target.matches('[data-only]')) ui.only = e.target.value;
   if (e.target.id === 'q') { ui.q = e.target.value; $('#hits').innerHTML = hits(); }
   const k = e.target.dataset?.f;
   if (k) { const l = top(); l.f[k] = e.target.value; const t = document.createElement('div'); t.innerHTML = View.Fix(l); $('.foot', l.el).replaceWith($('.foot', t)); }
@@ -317,7 +325,7 @@ document.addEventListener('submit', async e => {
   if (b.disabled) return;
   if (!url) return toast(ui.link.trim() ? '유튜브 영상 링크를 넣어주세요.' : '링크를 먼저 붙여 넣어주세요.');
   b.disabled = true; b.textContent = '넣는 중';
-  try { const j = await call({ do: 'add', url }); ui.link = ''; document.activeElement?.blur(); redraw(); toast(j.message); await load(); }
+  try { const j = await call({ do: 'add', url, ...(ui.only.trim() ? { only: ui.only.trim() } : {}) }); ui.link = ui.only = ''; document.activeElement?.blur(); redraw(); toast(j.message); await load(); }
   catch (err) { fail(err); }
   finally { if (D) { b.disabled = false; b.textContent = '넣기'; } }
 });
@@ -368,8 +376,9 @@ document.addEventListener('visibilitychange', refresh);
 let nudged = Date.now();
 setInterval(() => {
   const slow = D?.saves.filter(s => s.status === 'working') || [];
-  if (!slow.length || document.hidden) return;
-  if (Date.now() - nudged > 240000) { nudged = Date.now(); call({ do: 'add', url: slow[slow.length - 1].url }).catch(() => {}); } // 읽다가 멈춘 영상이 있으면 이어서 읽게 합니다
+  const soon = D?.items.some(p => p.picked && !p.photo_url && save(p.save_id)?.wants && Date.now() - Date.parse(p.created_at) < 600000); // 바로 담은 제품의 사진이 들어오는 중입니다
+  if (!(slow.length || soon) || document.hidden) return;
+  if (slow.length && Date.now() - nudged > 240000) { nudged = Date.now(); call({ do: 'add', url: slow[slow.length - 1].url, again: true }).catch(() => {}); } // 읽다가 멈춘 영상이 있으면 이어서 읽게 합니다
   refresh();
 }, 15000);
 ui.link = /^#add=(.+)/.test(location.hash) ? (() => { try { return youtube(decodeURIComponent(location.hash.slice(5))) || ''; } catch { return ''; } })() : ''; // 즐겨찾기 버튼으로 온 링크
