@@ -55,29 +55,38 @@ const found = s => D.items.filter(p => p.save_id === s.id).sort((a, b) => a.at_s
 const toPick = () => D.saves.filter(s => s.status === 'done' && !s.chosen_at && found(s).length);
 async function call(body) {
   let r;
-  try { r = await fetch(API, { method: 'POST', headers: { 'content-type': 'application/json', 'x-save-key': /^[\x20-\x7e]*$/.test(mem.k) ? mem.k : '' }, body: JSON.stringify(body) }); }
+  try { r = await fetch(API, { method: 'POST', headers: { 'content-type': 'application/json', 'x-save-key': /^[\x20-\x7e]*$/.test(mem.k) ? mem.k : '' }, body: JSON.stringify(body), keepalive: body.do !== 'photo' && body.do !== 'list' }); }
   catch { throw new Error('인터넷 연결을 확인해 주세요.'); }
   const j = await r.json().catch(() => ({}));
   if (r.status === 401) { const e = new Error(j.error || '암호가 맞지 않아요.'); e.key = true; throw e; }
   if (!r.ok) throw new Error(j.error || '잠시 뒤 다시 해주세요.');
   return j;
 }
-let busy = 0, seq = 0;
+let busy = 0, seq = 0, stale = false;
+const keepCopy = () => { try { localStorage.setItem('copy', JSON.stringify(D)); } catch { /* 다음에 열 때 조금 늦을 뿐입니다 */ } };
 async function load() {
-  if (busy) return;
+  if (busy) { stale = true; return; }
   const n = ++seq, fresh = await call({ do: 'list' });
-  if (busy || n !== seq) return; // 읽는 사이에 고친 것이 있으면 옛 자료로 덮지 않습니다
+  if (busy || n !== seq) { stale = true; if (!busy) settle(); return; } // 읽는 사이에 고친 것이 있으면 옛 자료로 덮지 않습니다
   const changed = JSON.stringify(fresh) !== JSON.stringify(D);
-  D = fresh;
+  D = fresh; stale = false; keepCopy();
   if (changed) redraw();
+}
+function settle() { if (stale && !busy && D) { stale = false; load().catch(() => {}); } }
+// 저장은 뒤에서 합니다. 같은 영상의 제품은 누른 순서대로 보냅니다.
+const lanes = {};
+async function write(lane, body) {
+  busy++; seq++; keepCopy();
+  const job = (lanes[lane] || Promise.resolve()).catch(() => {}).then(() => call(body));
+  lanes[lane] = job;
+  try { return await job; } finally { busy--; if (lanes[lane] === job) delete lanes[lane]; if (D) keepCopy(); settle(); }
 }
 async function change(id, set) { // 화면을 먼저 바꾸고, 저장에 실패하면 되돌립니다
   const p = item(id), old = {};
   for (const k in set) old[k] = p[k];
-  Object.assign(p, set); redraw(); busy++; seq++;
-  try { await call({ do: 'edit', id, set }); return true; }
-  catch (e) { Object.assign(item(id), old); redraw(); fail(e); return false; }
-  finally { busy--; }
+  Object.assign(p, set); redraw();
+  try { await write(p.save_id, { do: 'edit', id, set }); return true; }
+  catch (e) { if (D && item(id)) Object.assign(item(id), old); redraw(); keepCopy(); fail(e); return false; }
 }
 function fail(e) { if (e.key) { mem.k = ''; login(e.message); } else toast(e.message); }
 
@@ -104,7 +113,8 @@ const View = {
       body = `<div class="row chips" data-keep="chips">${chip('chip', '전체', ui.chip === '전체')}${Object.keys(SUBS).sort((a, b) => has(b) - has(a)).map(c => chip('chip', c, ui.chip === c, !has(c))).join('')}</div>`
         + (subs.length ? `<div class="row subs" data-keep="subs">${[['전체', inCat.length], ...subs.map(s => [s, n(s)]).sort((a, b) => !a[1] - !b[1])].map(([s, c]) => `<button data-do="sub" data-v="${s}" class="${c ? '' : 'none'}" aria-pressed="${ui.sub === s}">${s}${c ? ` <span>${c}</span>` : ''}</button>`).join('')}</div>` : '')
         + (list.length ? `<div class="g3">${list.map(p => `<button class="cell" data-do="open" data-k="Product" data-id="${p.id}">${art(p)}<i>${esc(p.brand)}</i><b>${esc(full(p))}</b></button>`).join('')}</div>`
-          : `<p class="none-msg">아직 담은 제품이 없어요.<br>${toPick().length ? '맨 위에서 찾은 제품을 골라보세요.' : '영상을 보다가 공유 버튼으로 넣어보세요.'}</p>`);
+          : `<p class="none-msg">아직 담은 제품이 없어요.<br>${toPick().length ? '맨 위에서 찾은 제품을 골라보세요.' : '영상을 보다가 공유 버튼으로 넣어보세요.'}</p>`)
+        + (D.saves.some(s => s.chosen_at) ? `<button class="more" style="margin-top:28px;border-top:1px solid var(--line)" data-do="open" data-k="Videos">공유한 영상에서 다시 고르기${GO}</button>` : '');
     }
     return `<div class="scroll"><div class="asks">${asks}</div>`
       + (three.length ? `<div class="head"><h1>오늘 다시 볼 ${three.length}개</h1><span>${m}월 ${d}일</span></div><div class="g3 today">${three.map(p => `<button style="background:${toneOf(p)[0]}" data-do="open" data-k="Product" data-id="${p.id}">${art(p)}<b>${esc([p.brand, p.name].filter(Boolean).join(' '))}</b></button>`).join('')}</div>` : '<h1>위시리스트</h1>')
@@ -117,6 +127,10 @@ const View = {
     return `<div class="scroll"><button class="icon" data-do="back" aria-label="닫기">${SHUT}</button><h1 class="big" style="margin-top:8px">이 영상에 나온 제품이 ${L.length}개예요.<br>어떤 걸 담을까요?</h1><p class="src">${esc([s?.title, s?.author].filter(Boolean).join(', '))}</p>`
       + `<div class="card">${L.map(p => `<button data-do="tick" data-id="${p.id}" aria-pressed="${l.on.has(p.id)}">${art(p)}<span class="txt"><small>${esc([mmss(p.at_sec || 0), kind(p)].filter(Boolean).join(' · '))}</small><b>${esc([p.brand, full(p)].filter(Boolean).join(' '))}</b><em>${esc(p.context)}</em></span><span class="tick"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2.2" aria-hidden="true"><path d="M3 8.5l3.5 3.5L13 4.5"/></svg></span></button>`).join('')}</div></div>`
       + `<div class="foot"><button class="main" data-do="pick">${n ? n + '개 담기' : '담지 않고 넘기기'}</button></div>`;
+  },
+  Videos() {
+    const L = D.saves.filter(s => found(s).length);
+    return `<div class="scroll">${backBtn}<h1 style="margin-top:8px">공유한 영상</h1><div style="margin-top:12px">${L.map(s => { const n = found(s).filter(p => p.picked).length, at = /[?&]t=(\d+)/.exec(s.url); return `<button class="hit" data-do="open" data-k="Pick" data-id="${s.id}"><span class="txt"><small>${esc(s.author)}${at ? ', ' + mmss(+at[1]) + '부터' : ''}</small><b>${esc(s.title)}</b><em>찾은 제품 ${found(s).length}개, 담은 것 ${n}개</em></span></button>`; }).join('')}</div></div>`;
   },
   Product(l) {
     const p = item(l.id), s = save(p.save_id), hints = { '관심': '사고 싶은 목록에 남아 있어요.', '구매함': '목록에 그대로 있어요. 후기는 안 적어도 괜찮아요.', '패스': '목록에서 빠져요. 찾기에서는 계속 나와요.' };
@@ -196,8 +210,10 @@ function redraw() {
 }
 function open(k, id) { stack.push(layer(k, id)); history.pushState({ n: stack.length }, ''); draw(top()); show(); }
 let after = null;
-const back = then => { after = then || null; history.back(); };
+let leaving = false;
+const back = then => { if (leaving) return; leaving = true; after = then || null; history.back(); };
 addEventListener('popstate', e => {
+  leaving = false;
   const n = e.state?.n || 0;
   while (stack.length > n) stack.pop().el.remove();
   if (stack.length < n) history.go(stack.length - n); // 앞으로 가기는 쓰지 않습니다
@@ -216,31 +232,30 @@ const act = {
   back() { back(); },
   tick(_, e) { const s = top().on, id = e.dataset.id; s.has(id) ? s.delete(id) : s.add(id); draw(top()); },
   async pick() {
-    const l = top(), L = found(save(l.id)), on = L.filter(p => l.on.has(p.id)).map(p => p.id), off = L.filter(p => !l.on.has(p.id)).map(p => p.id);
-    if (l.busy) return; l.busy = true; busy++; seq++;
-    try {
-      await call({ do: 'pick', save: l.id, on, off });
-      for (const p of L) p.picked = on.includes(p.id);
-      save(l.id).chosen_at = new Date().toISOString();
-      if (top() === l) back(() => toast(on.length ? on.length + '개를 담았어요.' : '담지 않고 넘겼어요.'));
-    } catch (e) { fail(e); } finally { busy--; l.busy = false; }
+    const l = top(); if (l.k !== 'Pick') return;
+    const v = save(l.id), L = found(v), was = { at: v.chosen_at, on: L.filter(p => p.picked).map(p => p.id) };
+    const on = L.filter(p => l.on.has(p.id)).map(p => p.id), off = L.filter(p => !l.on.has(p.id)).map(p => p.id);
+    const put = (ids, at) => { for (const p of found(save(l.id))) p.picked = ids.includes(p.id); save(l.id).chosen_at = at; };
+    put(on, new Date().toISOString());
+    back(() => toast(on.length ? on.length + '개를 담았어요.' : '담지 않고 넘겼어요.'));
+    for (const p of L) if (on.includes(p.id) && !was.on.includes(p.id) && p.state === '패스') change(p.id, { state: '관심' }); // 다시 담으면 홈에 보이게 합니다
+    try { await write(l.id, { do: 'pick', save: l.id, on, off }); }
+    catch (e) { if (D && save(l.id)) put(was.on, was.at); redraw(); keepCopy(); fail(e); }
   },
   state(v) { const p = item(top().id); if (p.state !== v) change(p.id, { state: v }); },
   ok(_, e) { const id = e.dataset.id; ui.undo = { id, set: { needs_review: true } }; change(id, { needs_review: false }); },
   undo() { const u = ui.undo; ui.undo = null; if (u && item(u.id)) change(u.id, u.set); },
   cat(v, e) { const f = top().f; f.cat = e.dataset.c; f.sub = v; draw(top()); },
-  async fix() {
+  fix() {
     const l = top(), f = l.f, p = item(l.id);
-    if (!f.sub || !f.name.trim() || l.busy) return;
-    l.busy = true;
+    if (!f.sub || !f.name.trim()) return;
     const set = { brand: f.brand.trim(), name: f.name.trim(), category: f.cat, subcategory: f.sub === f.cat ? null : f.sub, needs_review: false };
     const undo = { id: p.id, set: { brand: p.brand || '', name: p.name, ...(p.category ? { category: p.category } : {}), subcategory: p.subcategory, needs_review: p.needs_review } };
-    if (await change(l.id, set)) { ui.undo = undo; if (top() === l) back(); }
-    l.busy = false;
+    ui.undo = undo; change(l.id, set); back();
   },
   photo() { $('#file').click(); }
 };
-document.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b && D) act[b.dataset.do]?.(b.dataset.v, b); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b && D && !leaving) act[b.dataset.do]?.(b.dataset.v, b); });
 document.addEventListener('input', e => {
   if (e.target.id === 'q') { ui.q = e.target.value; $('#hits').innerHTML = hits(); }
   const k = e.target.dataset?.f;
@@ -260,19 +275,23 @@ $('#file').addEventListener('change', async e => {
     const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
     p.photo_url = (await call({ do: 'photo', id: p.id, jpeg: c.toDataURL('image/jpeg', .84).split(',')[1] })).photo_url;
     redraw(); toast('사진을 바꿨어요.');
-  } catch (err) { fail(err); } finally { busy--; }
+  } catch (err) { fail(err); } finally { busy--; if (D) keepCopy(); settle(); }
 });
 
 // ---- 시작 ----
 function login(msg) {
+  try { localStorage.removeItem('copy'); } catch { /* 지울 것이 없습니다 */ }
   D = null; stack.splice(0).forEach(l => l.el.remove()); for (const k in menus) { menus[k].el.remove(); delete menus[k]; }
   root.innerHTML = `<form class="layer"><div class="scroll" style="padding-top:calc(96px + var(--top))"><h1 class="big">내 위시리스트를 열게요</h1><p class="src">단축어에 넣은 암호를 적어주세요. 이 기기에서는 한 번만 적으면 돼요.</p><input type="text" name="username" autocomplete="username" value="wishlist" hidden><label class="lab" for="pw">암호</label><input class="field" id="pw" type="password" autocomplete="current-password" required><p class="hint" role="alert" style="color:#B3261E;font-size:14px">${esc(msg)}</p></div><div class="foot"><button class="main">열기</button></div></form>`;
   $('form').onsubmit = e => { e.preventDefault(); mem.k = $('#pw').value.trim(); start(); };
 }
+const enter = d => { root.innerHTML = ''; D = d; menus.Home = layer('Home'); ui.menu = 'Home'; draw(menus.Home); show(); };
 async function start() {
   if (!mem.k) return login('');
+  let copy = null; try { copy = JSON.parse(localStorage.getItem('copy')); } catch { /* 없으면 새로 읽습니다 */ }
+  if (copy?.items && copy?.saves && !$('form')) { enter(copy); return refresh(); } // 지난번 모습으로 바로 열고, 새 자료는 뒤에서 읽습니다
   if (!$('form')) root.innerHTML = '<div class="layer"><div class="scroll"><p class="src">불러오는 중이에요.</p></div></div>'; else $('form .main').textContent = '여는 중이에요';
-  try { const d = await call({ do: 'list' }); root.innerHTML = ''; D = d; menus.Home = layer('Home'); ui.menu = 'Home'; draw(menus.Home); show(); }
+  try { enter(await call({ do: 'list' })); keepCopy(); }
   catch (e) {
     if (e.key) { mem.k = ''; return login(e.message); }
     root.innerHTML = `<div class="layer"><div class="scroll"><h1>${esc(e.message)}</h1><button class="main" style="margin-top:22px" id="again">다시 열기</button></div></div>`; $('#again').onclick = start;
