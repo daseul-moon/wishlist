@@ -89,3 +89,7 @@ mark{background:#F6E27F;color:var(--ink);font-weight:600}
 .mosaic{display:grid;grid-template-columns:repeat(6,1fr);height:calc(150px + var(--top));margin:calc(-20px - var(--top)) -16px 22px}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(92px + var(--bot));max-width:488px;margin:0 auto;padding:14px 16px;border-radius:12px;background:var(--ink);color:#fff;font-size:15px;font-weight:500;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:1}
+.add{display:none;gap:8px;margin-bottom:16px}
+.add.on{display:flex}
+@media (hover:hover) and (pointer:fine){.add{display:flex}button:hover{opacity:.86}}
+.add .field{flex:1;min-width:0;margin:0}.add .main{flex:none;width:84px;min-height:50px;font-size:16px}

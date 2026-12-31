@@ -41,12 +41,19 @@ function art(p) {
   const a = ART[ART_OF[kind(p)]] || ART.pump;
   return `<span class="art" style="background:${t[0]}"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="${a[0]}" fill="${t[1]}"/><path d="${a[1]}" fill="${t[2]}"/><path d="${a[2]}" fill="${t[3]}"/></svg></span>`;
 }
+// 유튜브 주소만 받고, 이어보기 시간(t=)은 떼어 영상 전체를 읽게 합니다
+function youtube(v) {
+  let u; try { u = new URL(/https?:\/\/\S+/.exec(v)?.[0]); } catch { return null; }
+  const h = u.hostname.replace(/^(www|m|music)\./, '');
+  const id = h === 'youtu.be' ? u.pathname.slice(1).split('/')[0] : h === 'youtube.com' ? u.searchParams.get('v') || /^\/(?:shorts|live|embed)\/([^/]+)/.exec(u.pathname)?.[1] : '';
+  return /^[\w-]{11}$/.test(id || '') ? 'https://youtu.be/' + id : null;
+}
 let toastT;
 function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 3200); }
 
 // ---- 자료 ----
 let D = null;
-const ui = { menu: 'Home', tab: 0, chip: '전체', sub: '전체', q: '', undo: null };
+const ui = { menu: 'Home', tab: 0, chip: '전체', sub: '전체', q: '', undo: null, link: '' };
 const item = id => D.items.find(p => p.id === id), save = id => D.saves.find(s => s.id === id);
 const picked = () => D.items.filter(p => p.picked);
 const shelf = () => picked().filter(p => p.state !== '패스');
@@ -116,7 +123,7 @@ const View = {
           : `<p class="none-msg">아직 담은 제품이 없어요.<br>${toPick().length ? '맨 위에서 찾은 제품을 골라보세요.' : '영상을 보다가 공유 버튼으로 넣어보세요.'}</p>`)
         + (D.saves.some(s => s.chosen_at) ? `<button class="more" style="margin-top:28px;border-top:1px solid var(--line)" data-do="open" data-k="Videos">공유한 영상에서 다시 고르기${GO}</button>` : '');
     }
-    return `<div class="scroll"><div class="asks">${asks}</div>`
+    return `<div class="scroll"><form class="add${ui.link ? ' on' : ''}"><input class="field" data-link aria-label="유튜브 링크" placeholder="유튜브 링크 붙여 넣기" autocomplete="off" value="${esc(ui.link)}"><button class="main">넣기</button></form><div class="asks">${asks}</div>`
       + (three.length ? `<div class="head"><h1>오늘 다시 볼 ${three.length}개</h1><span>${m}월 ${d}일</span></div><div class="g3 today">${three.map(p => `<button style="background:${toneOf(p)[0]}" data-do="open" data-k="Product" data-id="${p.id}">${art(p)}<b>${esc([p.brand, p.name].filter(Boolean).join(' '))}</b></button>`).join('')}</div>` : '<h1>위시리스트</h1>')
       + `<div class="tabs">${['화장품', '선물', '인사이트'].map((t, i) => `<button data-do="tab" data-v="${i}" aria-pressed="${ui.tab === i}">${t} <span>${i ? '' : L.length || ''}</span></button>`).join('')}</div>${body}</div>${nav('Home')}`;
   },
@@ -257,11 +264,23 @@ const act = {
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b && D && !leaving) act[b.dataset.do]?.(b.dataset.v, b); });
 document.addEventListener('input', e => {
+  if (e.target.matches('[data-link]')) ui.link = e.target.value;
   if (e.target.id === 'q') { ui.q = e.target.value; $('#hits').innerHTML = hits(); }
   const k = e.target.dataset?.f;
   if (k) { const l = top(); l.f[k] = e.target.value; const t = document.createElement('div'); t.innerHTML = View.Fix(l); $('.foot', l.el).replaceWith($('.foot', t)); }
 });
 document.addEventListener('change', e => { if (e.target.matches('[data-note]')) { const p = item(top().id); if ((p.note || '') !== e.target.value) change(p.id, { note: e.target.value }); } });
+document.addEventListener('submit', async e => {
+  if (!e.target.matches('.add')) return;
+  e.preventDefault();
+  const b = $('button', e.target), url = youtube(ui.link.trim());
+  if (b.disabled) return;
+  if (!url) return toast(ui.link.trim() ? '유튜브 영상 링크를 넣어주세요.' : '링크를 먼저 붙여 넣어주세요.');
+  b.disabled = true; b.textContent = '넣는 중';
+  try { const j = await call({ do: 'add', url }); ui.link = ''; document.activeElement?.blur(); redraw(); toast(j.message); await load(); }
+  catch (err) { fail(err); }
+  finally { if (D) { b.disabled = false; b.textContent = '넣기'; } }
+});
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('#q,[data-note],[data-f]')) e.target.blur(); });
 $('#file').addEventListener('change', async e => {
   const f = e.target.files[0], p = item(top().id); e.target.value = '';
@@ -300,5 +319,6 @@ async function start() {
 const refresh = () => { if (D && !document.hidden) load().catch(e => { if (e.key) fail(e); }); };
 document.addEventListener('visibilitychange', refresh);
 setInterval(() => { if (D?.saves.some(s => s.status === 'working')) refresh(); }, 15000);
-history.replaceState({ n: 0 }, '');
+ui.link = /^#add=(.+)/.test(location.hash) ? (() => { try { return youtube(decodeURIComponent(location.hash.slice(5))) || ''; } catch { return ''; } })() : ''; // 즐겨찾기 버튼으로 온 링크
+history.replaceState({ n: 0 }, '', location.pathname);
 start();
