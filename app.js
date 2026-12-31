@@ -1,5 +1,6 @@
 'use strict';
 const API = 'https://bfwqsigyqruvtrosrtjz.supabase.co/functions/v1/app';
+const PHOTO = API.replace(/app$/, 'photo');
 const SUBS = {
   '기초': ['클렌징', '토너·패드', '앰플', '크림', '로션', '선케어', '마스크팩'],
   '색조': ['베이스', '컨실러', '파우더', '블러셔', '컨투어', '아이메이크업', '브로우', '립'],
@@ -35,11 +36,15 @@ const today = () => { const d = new Date(); return [d.getFullYear(), d.getMonth(
 const svg = (d, n = 24, w = 2) => `<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" aria-hidden="true">${d}</svg>`;
 const GO = svg('<path d="M9 4l8 8-8 8"/>', 18, 2.2), BACK = svg('<path d="M15 4l-8 8 8 8"/>'), SHUT = svg('<path d="M5 5l14 14M19 5L5 19"/>');
 const LENS = '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>';
+const dead = new Set(); // 더는 열리지 않는 사진은 그림으로 바꿉니다
+document.addEventListener('error', e => { const u = e.target.tagName === 'IMG' && e.target.getAttribute('src'); if (u && !dead.has(u)) { dead.add(u); redraw(); } }, true);
 function art(p) {
   const t = toneOf(p);
-  if (/^https:\/\//.test(p.photo_url || '')) return `<span class="art" style="background:${t[0]}"><img src="${esc(p.photo_url)}" alt=""></span>`;
+  const mine = (p.photo_url || '').includes('/public/photos/'); // 직접 넣은 사진은 꽉 채우고, 판매 페이지 사진은 통째로 보입니다
   const a = ART[ART_OF[kind(p)]] || ART.pump;
-  return `<span class="art" style="background:${t[0]}"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="${a[0]}" fill="${t[1]}"/><path d="${a[1]}" fill="${t[2]}"/><path d="${a[2]}" fill="${t[3]}"/></svg></span>`;
+  const draw = `<svg viewBox="0 0 100 100" aria-hidden="true"><path d="${a[0]}" fill="${t[1]}"/><path d="${a[1]}" fill="${t[2]}"/><path d="${a[2]}" fill="${t[3]}"/></svg>`;
+  if (/^https:\/\//.test(p.photo_url || '') && !dead.has(p.photo_url)) return `<span class="art${mine ? '' : ' shop'}"><img src="${esc(p.photo_url)}" alt="" referrerpolicy="no-referrer" loading="lazy"></span>`;
+  return `<span class="art" style="background:${t[0]}">${draw}</span>`;
 }
 // 유튜브 주소만 받고, 이어보기 시간(t=)은 떼어 영상 전체를 읽게 합니다
 function youtube(v) {
@@ -60,9 +65,9 @@ const shelf = () => picked().filter(p => p.state !== '패스');
 const unsure = () => shelf().filter(p => p.needs_review);
 const found = s => D.items.filter(p => p.save_id === s.id).sort((a, b) => a.at_sec - b.at_sec);
 const toPick = () => D.saves.filter(s => s.status === 'done' && !s.chosen_at && found(s).length);
-async function call(body) {
+async function call(body, to = API) {
   let r;
-  try { r = await fetch(API, { method: 'POST', headers: { 'content-type': 'application/json', 'x-save-key': /^[\x20-\x7e]*$/.test(mem.k) ? mem.k : '' }, body: JSON.stringify(body), keepalive: body.do !== 'photo' && body.do !== 'list' }); }
+  try { r = await fetch(to, { method: 'POST', headers: { 'content-type': 'application/json', 'x-save-key': /^[\x20-\x7e]*$/.test(mem.k) ? mem.k : '' }, body: JSON.stringify(body), keepalive: body.do !== 'photo' && body.do !== 'list' }); }
   catch { throw new Error('인터넷 연결을 확인해 주세요.'); }
   const j = await r.json().catch(() => ({}));
   if (r.status === 401) { const e = new Error(j.error || '암호가 맞지 않아요.'); e.key = true; throw e; }
@@ -102,6 +107,7 @@ const nav = k => `<nav class="nav" aria-label="메뉴">${[['Home', '전체', '<p
 const chip = (act, l, on, none) => `<button class="chip${none ? ' none' : ''}" data-do="${act}" data-v="${esc(l)}" aria-pressed="${on}">${esc(l)}</button>`;
 const backBtn = `<button class="icon" data-do="back" aria-label="뒤로">${BACK}</button>`;
 
+const PC = matchMedia('(hover:hover) and (pointer:fine)').matches;
 const View = {
   Home() {
     const L = shelf(), [y, m, d] = today(), seed = [y, m, d].join('-');
@@ -142,13 +148,20 @@ const View = {
   },
   Product(l) {
     const p = item(l.id), s = save(p.save_id), hints = { '관심': '사고 싶은 목록에 남아 있어요.', '구매함': '목록에 그대로 있어요. 후기는 안 적어도 괜찮아요.', '패스': '목록에서 빠져요. 찾기에서는 계속 나와요.' };
-    return `<div class="scroll"><div class="hero">${art(p)}<button class="icon" data-do="back" aria-label="뒤로">${BACK}</button><button class="photo" data-do="photo">${p.photo_url ? '사진 바꾸기' : '사진 넣기'}</button></div>`
+    return `<div class="scroll"><div class="hero">${art(p)}<button class="icon" data-do="back" aria-label="뒤로">${BACK}</button><button class="photo" data-do="open" data-k="Photo" data-id="${p.id}">${p.photo_url ? '사진 바꾸기' : '사진 넣기'}</button></div>`
       + `<div class="meta">${esc([p.brand, [...new Set([p.category, p.subcategory])].filter(Boolean).join(', ')].filter(Boolean).join(' · '))}</div><h1 style="margin-top:4px;font-size:23px">${esc(full(p))}</h1><p class="why">${esc(p.context)}</p>`
       + (/^https:\/\//.test(p.link || '') ? `<a class="main" style="margin-top:16px;min-height:52px;font-size:16px" href="${esc(p.link)}" target="_blank" rel="noopener"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5v13l11-6.5z" fill="#fff"/></svg>영상 ${mmss(p.at_sec || 0)}에서 다시 보기</a>` : '')
       + `<div class="hint" style="margin-top:8px">${esc([s?.author, s?.title].filter(Boolean).join(', '))}</div>`
       + `<h2 style="margin-top:28px">지금 상태</h2><div class="states">${Object.keys(hints).map(t => `<button data-do="state" data-v="${t}" aria-pressed="${p.state === t}">${t}</button>`).join('')}</div><div class="hint">${hints[p.state] || ''}</div>`
       + (p.state === '구매함' ? `<input class="field" style="margin-top:10px" data-note aria-label="한 줄 후기" placeholder="한 줄 후기" maxlength="300" value="${esc(p.note)}">` : '')
       + `<div style="margin-top:28px;border-top:1px solid var(--line)"><button class="more" data-do="open" data-k="Fix" data-id="${p.id}">이름이나 분류 고치기${GO}</button>${s && found(s).length > 1 ? `<button class="more" data-do="open" data-k="Pick" data-id="${s.id}">이 영상에서 다시 고르기${GO}</button>` : ''}</div></div>`;
+  },
+  Photo(l) {
+    const p = item(l.id), q = encodeURIComponent([p.brand, p.name].filter(Boolean).join(' '));
+    return `<div class="scroll">${backBtn}<h1 style="margin-top:8px">사진 넣기</h1><p class="src">${esc([p.brand, full(p)].filter(Boolean).join(' '))}</p>`
+      + `<h2 style="margin-top:28px">1. 사진 찾기</h2><p class="hint">구글에서 마음에 드는 사진을 ${PC ? '오른쪽 클릭하고 <b>이미지 복사</b>를' : '길게 누르고 <b>복사</b>를'} 누르세요.</p><a class="main gray" style="margin-top:12px" href="https://www.google.com/search?udm=2&q=${q}" target="_blank" rel="noopener">구글에서 사진 찾기</a>`
+      + `<h2 style="margin-top:28px">2. 붙여 넣기</h2><p class="hint">${PC ? '여기로 돌아와서 <b>Ctrl+V</b>를 누르거나 아래 버튼을 누르세요.' : '여기로 돌아와서 아래 버튼을 누르고 <b>붙여넣기</b>를 누르세요.'}</p><button class="main" style="margin-top:12px" data-do="paste">복사한 사진 넣기</button>`
+      + `<div style="margin-top:28px;border-top:1px solid var(--line)"><button class="more" data-do="album">${PC ? '컴퓨터에 있는' : '앨범에 있는'} 사진 고르기${GO}</button></div></div>`;
   },
   Review() {
     const L = unsure(), p = L[0];
@@ -259,7 +272,7 @@ const act = {
     put(on, new Date().toISOString());
     back(() => toast(on.length ? on.length + '개를 담았어요.' : '담지 않고 넘겼어요.'));
     for (const p of L) if (on.includes(p.id) && !was.on.includes(p.id) && p.state === '패스') change(p.id, { state: '관심' }); // 다시 담으면 홈에 보이게 합니다
-    try { await write(l.id, { do: 'pick', save: l.id, on, off }); }
+    try { await write(l.id, { do: 'pick', save: l.id, on, off }); if (on.length) call({ save: l.id }, PHOTO).then(j => j.found && load()).catch(() => {}); }
     catch (e) { if (D && save(l.id)) put(was.on, was.at); redraw(); keepCopy(); fail(e); }
   },
   state(v) { const p = item(top().id); if (p.state !== v) change(p.id, { state: v }); },
@@ -273,7 +286,13 @@ const act = {
     const undo = { id: p.id, set: { brand: p.brand || '', name: p.name, ...(p.category ? { category: p.category } : {}), subcategory: p.subcategory, needs_review: p.needs_review } };
     ui.undo = undo; change(l.id, set); back();
   },
-  photo() { $('#file').click(); }
+  album() { $('#file').click(); },
+  async paste() {
+    let blob = null;
+    try { for (const c of await navigator.clipboard.read()) { const t = c.types.find(t => t.startsWith('image/')); if (t) { blob = await c.getType(t); break; } } }
+    catch { return toast(PC ? 'Ctrl+V를 눌러 붙여 넣어 주세요.' : '붙여넣기를 허용해 주세요.'); }
+    blob ? upload(blob) : toast('복사한 사진이 없어요. 사진을 먼저 복사해 주세요.');
+  }
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b && D && !leaving) act[b.dataset.do]?.(b.dataset.v, b); });
 document.addEventListener('input', e => {
@@ -295,8 +314,14 @@ document.addEventListener('submit', async e => {
   finally { if (D) { b.disabled = false; b.textContent = '넣기'; } }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('#q,[data-note],[data-f]')) e.target.blur(); });
-$('#file').addEventListener('change', async e => {
-  const f = e.target.files[0], p = item(top().id); e.target.value = '';
+$('#file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; upload(f); });
+document.addEventListener('paste', e => {
+  if (!D || !['Photo', 'Product'].includes(top()?.k)) return;
+  const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/'));
+  if (f) { e.preventDefault(); upload(f); }
+});
+async function upload(f) {
+  const l = top(), p = item(l?.id);
   if (!f || !p) return;
   toast('사진을 올리는 중이에요.'); busy++; seq++;
   try {
@@ -305,10 +330,11 @@ $('#file').addEventListener('change', async e => {
     const r = Math.min(1, 1000 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
     c.width = Math.round(img.naturalWidth * r); c.height = Math.round(img.naturalHeight * r);
     const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
-    p.photo_url = (await call({ do: 'photo', id: p.id, jpeg: c.toDataURL('image/jpeg', .84).split(',')[1] })).photo_url;
-    redraw(); toast('사진을 바꿨어요.');
+    const { photo_url } = await call({ do: 'photo', id: p.id, jpeg: c.toDataURL('image/jpeg', .84).split(',')[1] });
+    if (item(p.id)) item(p.id).photo_url = photo_url;
+    redraw(); toast('사진을 넣었어요.'); if (top() === l && l.k === 'Photo') back();
   } catch (err) { fail(err); } finally { busy--; if (D) keepCopy(); settle(); }
-});
+}
 
 // ---- 시작 ----
 function login(msg) {

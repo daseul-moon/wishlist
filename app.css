@@ -98,3 +98,5 @@ mark{background:#F6E27F;color:var(--ink);font-weight:600}
 .oops p{margin-top:3px;font-size:14px;line-height:1.5;color:var(--mid)}
 .oops button{height:44px;margin-right:20px;font-size:14px;font-weight:600;color:var(--blue)}
 .oops button+button{color:var(--mid)}
+.art.shop{background:#F4F5F7}.art.shop img{object-fit:contain;padding:7%;mix-blend-mode:multiply}
+.today .art{background:rgba(255,255,255,.72)!important}.today .art.shop img{padding:4px}
