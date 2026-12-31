@@ -3,7 +3,7 @@ const API = 'https://bfwqsigyqruvtrosrtjz.supabase.co/functions/v1/app';
 const SUBS = {
   '기초': ['클렌징', '토너·패드', '앰플', '크림', '로션', '선케어', '마스크팩'],
   '색조': ['베이스', '컨실러', '파우더', '블러셔', '컨투어', '아이메이크업', '브로우', '립'],
-  '바디': ['샴푸', '트리트먼트', '바디로션', '바디오일', '바디워시'],
+  '바디': ['샴푸', '트리트먼트', '바디로션', '바디오일', '바디워시', '핸드크림'],
   '향수': []
 };
 // 사진을 넣기 전까지 보여줄 분류별 그림
@@ -19,7 +19,7 @@ const ART = {
   pump: ['M31 38h38v44a6 6 0 0 1-6 6H37a6 6 0 0 1-6-6z', 'M44 25h12v13H44zM30 14h28v10H30z', 'M38 52h24v22H38z'],
   perfume: ['M26 40h48v42a5 5 0 0 1-5 5H31a5 5 0 0 1-5-5z', 'M40 14h20v18H40z', 'M44 32h12v8H44zM36 54h28v18H36z']
 };
-const ART_OF = { '클렌징': 'tube', '토너·패드': 'jar', '앰플': 'drop', '크림': 'jar', '로션': 'pump', '선케어': 'tube', '마스크팩': 'mask', '베이스': 'cushion', '컨실러': 'gloss', '파우더': 'compact', '블러셔': 'compact', '컨투어': 'compact', '아이메이크업': 'compact', '브로우': 'pencil', '립': 'gloss', '샴푸': 'pump', '트리트먼트': 'pump', '바디로션': 'pump', '바디오일': 'drop', '바디워시': 'pump', '향수': 'perfume' };
+const ART_OF = { '클렌징': 'tube', '토너·패드': 'jar', '앰플': 'drop', '크림': 'jar', '로션': 'pump', '선케어': 'tube', '마스크팩': 'mask', '베이스': 'cushion', '컨실러': 'gloss', '파우더': 'compact', '블러셔': 'compact', '컨투어': 'compact', '아이메이크업': 'compact', '브로우': 'pencil', '립': 'gloss', '샴푸': 'pump', '트리트먼트': 'pump', '바디로션': 'pump', '바디오일': 'drop', '바디워시': 'pump', '핸드크림': 'tube', '향수': 'perfume' };
 const TONE = [['#D5DAE0', '#1D1F24', '#F6F2EC', '#E3BFA4'], ['#EBCFC4', '#22201F', '#E9C7AE', '#8C6B58'], ['#E7D2A6', '#7A3B2E', '#EBCDB2', '#D9A94F'], ['#F4C6BD', '#DE8A78', '#FFFFFF', '#F3B9AD'], ['#DCD3E8', '#D99A86', '#23232A', '#F0C2B4'], ['#C9DDC9', '#A83B4A', '#E8E4DD', '#D27883'], ['#E3BFC4', '#8F3141', '#23232A', '#C16A78'], ['#BCC9E0', '#FBF8F2', '#EFEAE0', '#8EA7D3']];
 
 // ---- 작은 도구 ----
