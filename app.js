@@ -109,7 +109,7 @@ const View = {
     const working = D.saves.filter(s => s.status === 'working').length, un = unsure().length;
     const asks = toPick().map(s => `<button class="ask" data-do="open" data-k="Pick" data-id="${s.id}"><span>새로 찾은 제품 ${found(s).length}개, 고르기</span>${GO}</button>`).join('')
       + (un ? `<button class="ask" data-do="open" data-k="Review"><span>확인할 것 ${un}개</span>${GO}</button>` : '')
-      + (working ? `<div class="ask wait">영상 ${working}개를 읽고 있어요. 3~5분쯤 걸려요</div>` : '')
+      + (working ? `<div class="ask wait">영상 ${working}개를 ${working > 1 ? '차례로 읽고 있어요. 한 개에 1~3분쯤 걸려요' : '읽고 있어요. 3~5분쯤 걸려요'}</div>` : '')
       + D.saves.filter(s => (s.status === 'failed' && !s.chosen_at) || (s.status === 'done' && !s.chosen_at && !found(s).length)).map(s => `<div class="oops"><b>${esc(s.title || s.url)}</b><p>${s.status === 'failed' ? esc(s.message || '영상을 읽지 못했어요.') : '이 영상에서는 화장품을 찾지 못했어요.'}</p>${s.status === 'failed' ? `<button data-do="again" data-id="${s.id}">다시 읽기</button>` : ''}<button data-do="hide" data-id="${s.id}">지우기</button></div>`).join('');
     let body;
     if (ui.tab) body = `<p class="none-msg">${ui.tab === 1 ? '선물' : '인사이트'} 칸은 다음에 열려요.<br>지금은 화장품부터 쓸 수 있어요.</p>`;
@@ -331,7 +331,13 @@ async function start() {
 }
 const refresh = () => { if (D && !document.hidden) load().catch(e => { if (e.key) fail(e); }); };
 document.addEventListener('visibilitychange', refresh);
-setInterval(() => { if (D?.saves.some(s => s.status === 'working')) refresh(); }, 15000);
+let nudged = Date.now();
+setInterval(() => {
+  const slow = D?.saves.filter(s => s.status === 'working') || [];
+  if (!slow.length || document.hidden) return;
+  if (Date.now() - nudged > 240000) { nudged = Date.now(); call({ do: 'add', url: slow[slow.length - 1].url }).catch(() => {}); } // 읽다가 멈춘 영상이 있으면 이어서 읽게 합니다
+  refresh();
+}, 15000);
 ui.link = /^#add=(.+)/.test(location.hash) ? (() => { try { return youtube(decodeURIComponent(location.hash.slice(5))) || ''; } catch { return ''; } })() : ''; // 즐겨찾기 버튼으로 온 링크
 history.replaceState({ n: 0 }, '', location.pathname);
 start();
