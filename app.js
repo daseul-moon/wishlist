@@ -109,7 +109,8 @@ const View = {
     const working = D.saves.filter(s => s.status === 'working').length, un = unsure().length;
     const asks = toPick().map(s => `<button class="ask" data-do="open" data-k="Pick" data-id="${s.id}"><span>새로 찾은 제품 ${found(s).length}개, 고르기</span>${GO}</button>`).join('')
       + (un ? `<button class="ask" data-do="open" data-k="Review"><span>확인할 것 ${un}개</span>${GO}</button>` : '')
-      + (working ? `<div class="ask wait">영상 ${working}개를 읽고 있어요</div>` : '');
+      + (working ? `<div class="ask wait">영상 ${working}개를 읽고 있어요. 3~5분쯤 걸려요</div>` : '')
+      + D.saves.filter(s => (s.status === 'failed' && !s.chosen_at) || (s.status === 'done' && !s.chosen_at && !found(s).length)).map(s => `<div class="oops"><b>${esc(s.title || s.url)}</b><p>${s.status === 'failed' ? esc(s.message || '영상을 읽지 못했어요.') : '이 영상에서는 화장품을 찾지 못했어요.'}</p>${s.status === 'failed' ? `<button data-do="again" data-id="${s.id}">다시 읽기</button>` : ''}<button data-do="hide" data-id="${s.id}">지우기</button></div>`).join('');
     let body;
     if (ui.tab) body = `<p class="none-msg">${ui.tab === 1 ? '선물' : '인사이트'} 칸은 다음에 열려요.<br>지금은 화장품부터 쓸 수 있어요.</p>`;
     else {
@@ -131,7 +132,7 @@ const View = {
     const s = save(l.id), L = s ? found(s) : [];
     l.on ||= new Set(L.filter(p => p.picked).map(p => p.id));
     const n = L.filter(p => l.on.has(p.id)).length;
-    return `<div class="scroll"><button class="icon" data-do="back" aria-label="닫기">${SHUT}</button><h1 class="big" style="margin-top:8px">이 영상에 나온 제품이 ${L.length}개예요.<br>어떤 걸 담을까요?</h1><p class="src">${esc([s?.title, s?.author].filter(Boolean).join(', '))}</p>`
+    return `<div class="scroll"><button class="icon" data-do="back" aria-label="닫기">${SHUT}</button><h1 class="big" style="margin-top:8px">이 영상에 나온 제품이 ${L.length}개예요.<br>어떤 걸 담을까요?</h1><p class="src">${esc([s?.title, s?.author].filter(Boolean).join(', '))}</p>${/못 읽은|까지만/.test(s?.message || '') ? '<p class="src">영상 일부는 읽지 못했어요.</p>' : ''}`
       + `<div class="card">${L.map(p => `<button data-do="tick" data-id="${p.id}" aria-pressed="${l.on.has(p.id)}">${art(p)}<span class="txt"><small>${esc([mmss(p.at_sec || 0), kind(p)].filter(Boolean).join(' · '))}</small><b>${esc([p.brand, full(p)].filter(Boolean).join(' '))}</b><em>${esc(p.context)}</em></span><span class="tick"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2.2" aria-hidden="true"><path d="M3 8.5l3.5 3.5L13 4.5"/></svg></span></button>`).join('')}</div></div>`
       + `<div class="foot"><button class="main" data-do="pick">${n ? n + '개 담기' : '담지 않고 넘기기'}</button></div>`;
   },
@@ -237,6 +238,18 @@ const act = {
   word(v) { ui.q = ui.q === v ? '' : v; $('#q').value = ui.q; draw(top()); },
   open(_, e) { open(e.dataset.k, e.dataset.id); },
   back() { back(); },
+  async again(_, e) {
+    const s = save(e.dataset.id), was = s.status; if (was === 'working') return;
+    s.status = 'working'; redraw();
+    try { await write(s.id, { do: 'add', url: s.url }); toast('다시 읽고 있어요.'); }
+    catch (err) { if (D && save(s.id)) save(s.id).status = was; redraw(); fail(err); }
+  },
+  async hide(_, e) {
+    const s = save(e.dataset.id), was = [s.status, s.chosen_at];
+    s.status = 'done'; s.chosen_at = new Date().toISOString(); redraw();
+    try { await write(s.id, { do: 'pick', save: s.id, on: [], off: [] }); }
+    catch (err) { if (D && save(s.id)) [save(s.id).status, save(s.id).chosen_at] = was; redraw(); fail(err); }
+  },
   tick(_, e) { const s = top().on, id = e.dataset.id; s.has(id) ? s.delete(id) : s.add(id); draw(top()); },
   async pick() {
     const l = top(); if (l.k !== 'Pick') return;

@@ -93,3 +93,8 @@ mark{background:#F6E27F;color:var(--ink);font-weight:600}
 .add.on{display:flex}
 @media (hover:hover) and (pointer:fine){.add{display:flex}button:hover{opacity:.86}}
 .add .field{flex:1;min-width:0;margin:0}.add .main{flex:none;width:84px;min-height:50px;font-size:16px}
+.oops{margin-bottom:8px;padding:12px 16px 4px;border-radius:12px;background:var(--fill)}
+.oops b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;font-size:14px;font-weight:600}
+.oops p{margin-top:3px;font-size:14px;line-height:1.5;color:var(--mid)}
+.oops button{height:44px;margin-right:20px;font-size:14px;font-weight:600;color:var(--blue)}
+.oops button+button{color:var(--mid)}
