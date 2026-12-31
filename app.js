@@ -102,6 +102,14 @@ async function change(id, set) { // 화면을 먼저 바꾸고, 저장에 실패
 }
 function fail(e) { if (e.key) { mem.k = ''; login(e.message); } else toast(e.message); }
 
+async function findPhotos(id) { // 담은 제품의 사진을 찾습니다. 클로드가 찾는 동안에는 몇 번 더 새로 읽습니다
+  try {
+    const j = await call({ save: id }, PHOTO);
+    if (j.found) await load();
+    if (j.searching) for (const s of [45, 45, 60, 90]) { await new Promise(r => setTimeout(r, s * 1000)); if (!D) return; await load().catch(() => {}); }
+  } catch { /* 사진은 나중에 직접 넣을 수 있습니다 */ }
+}
+
 // ---- 화면 ----
 const nav = k => `<nav class="nav" aria-label="메뉴">${[['Home', '전체', '<path d="M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z"/>'], ['Search', '찾기', LENS], ['Taste', '내 취향', '<circle cx="9" cy="9" r="5.5"/><circle cx="15" cy="15" r="5.5"/>']].map(([m, l, d]) => `<button data-do="menu" data-v="${m}"${m === k ? ' aria-current="page"' : ''}>${svg(d, 24, 1.8)}${l}</button>`).join('')}</nav>`;
 const chip = (act, l, on, none) => `<button class="chip${none ? ' none' : ''}" data-do="${act}" data-v="${esc(l)}" aria-pressed="${on}">${esc(l)}</button>`;
@@ -272,7 +280,7 @@ const act = {
     put(on, new Date().toISOString());
     back(() => toast(on.length ? on.length + '개를 담았어요.' : '담지 않고 넘겼어요.'));
     for (const p of L) if (on.includes(p.id) && !was.on.includes(p.id) && p.state === '패스') change(p.id, { state: '관심' }); // 다시 담으면 홈에 보이게 합니다
-    try { await write(l.id, { do: 'pick', save: l.id, on, off }); if (on.length) call({ save: l.id }, PHOTO).then(j => j.found && load()).catch(() => {}); }
+    try { await write(l.id, { do: 'pick', save: l.id, on, off }); if (on.length) findPhotos(l.id); }
     catch (e) { if (D && save(l.id)) put(was.on, was.at); redraw(); keepCopy(); fail(e); }
   },
   state(v) { const p = item(top().id); if (p.state !== v) change(p.id, { state: v }); },
