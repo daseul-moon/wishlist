@@ -1,0 +1,285 @@
+'use strict';
+const API = 'https://bfwqsigyqruvtrosrtjz.supabase.co/functions/v1/app';
+const SUBS = {
+  '기초': ['클렌징', '토너·패드', '앰플', '크림', '로션', '선케어', '마스크팩'],
+  '색조': ['베이스', '컨실러', '파우더', '블러셔', '컨투어', '아이메이크업', '브로우', '립'],
+  '바디': ['샴푸', '트리트먼트', '바디로션', '바디오일', '바디워시'],
+  '향수': []
+};
+// 사진을 넣기 전까지 보여줄 분류별 그림
+const ART = {
+  drop: ['M34 40h32v40a7 7 0 0 1-7 7H41a7 7 0 0 1-7-7z', 'M42 26h16v13H42zM45 10h10v16H45z', 'M40 56h20v18H40z'],
+  jar: ['M20 46h60v28a9 9 0 0 1-9 9H29a9 9 0 0 1-9-9z', 'M17 27h66v18H17z', 'M36 57h28v13H36z'],
+  tube: ['M30 12h40l-5 60H35z', 'M37 73h26v15H37z', 'M40 28h20v24H40z'],
+  mask: ['M24 12h52v76H24z', 'M50 28c12 0 17 8 17 20s-7 24-17 24-17-12-17-24 5-20 17-20z', 'M39 45h8v4h-8zM53 45h8v4h-8zM45 60h10v4H45z'],
+  compact: ['M22 20h56a7 7 0 0 1 7 7v46a7 7 0 0 1-7 7H22a7 7 0 0 1-7-7V27a7 7 0 0 1 7-7z', 'M50 28a22 22 0 1 0 .01 0z', 'M43 74h14v6H43z'],
+  cushion: ['M50 14a36 36 0 1 0 .01 0z', 'M50 21a29 29 0 1 0 .01 0z', 'M50 29a21 21 0 1 0 .01 0z'],
+  gloss: ['M41 42h18v43a4 4 0 0 1-4 4H45a4 4 0 0 1-4-4z', 'M42 10h16v29H42z', 'M45 47h3v34h-3z'],
+  pencil: ['M44 24h12v52H44z', 'M44 76h12l-6 14zM44 10h12v14H44z', 'M44 40h12v5H44z'],
+  pump: ['M31 38h38v44a6 6 0 0 1-6 6H37a6 6 0 0 1-6-6z', 'M44 25h12v13H44zM30 14h28v10H30z', 'M38 52h24v22H38z'],
+  perfume: ['M26 40h48v42a5 5 0 0 1-5 5H31a5 5 0 0 1-5-5z', 'M40 14h20v18H40z', 'M44 32h12v8H44zM36 54h28v18H36z']
+};
+const ART_OF = { '클렌징': 'tube', '토너·패드': 'jar', '앰플': 'drop', '크림': 'jar', '로션': 'pump', '선케어': 'tube', '마스크팩': 'mask', '베이스': 'cushion', '컨실러': 'gloss', '파우더': 'compact', '블러셔': 'compact', '컨투어': 'compact', '아이메이크업': 'compact', '브로우': 'pencil', '립': 'gloss', '샴푸': 'pump', '트리트먼트': 'pump', '바디로션': 'pump', '바디오일': 'drop', '바디워시': 'pump', '향수': 'perfume' };
+const TONE = [['#D5DAE0', '#1D1F24', '#F6F2EC', '#E3BFA4'], ['#EBCFC4', '#22201F', '#E9C7AE', '#8C6B58'], ['#E7D2A6', '#7A3B2E', '#EBCDB2', '#D9A94F'], ['#F4C6BD', '#DE8A78', '#FFFFFF', '#F3B9AD'], ['#DCD3E8', '#D99A86', '#23232A', '#F0C2B4'], ['#C9DDC9', '#A83B4A', '#E8E4DD', '#D27883'], ['#E3BFC4', '#8F3141', '#23232A', '#C16A78'], ['#BCC9E0', '#FBF8F2', '#EFEAE0', '#8EA7D3']];
+
+// ---- 작은 도구 ----
+const $ = (s, r = document) => r.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const hash = s => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+const mem = { get k() { try { return localStorage.getItem('key') || ''; } catch { return this.v || ''; } }, set k(v) { this.v = v; try { v ? localStorage.setItem('key', v) : localStorage.removeItem('key'); } catch { /* 이 기기에 남기지 못해도 계속합니다 */ } } };
+const mmss = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+const toneOf = p => TONE[hash(p.id) % TONE.length];
+const kind = p => p.subcategory || p.category || '';
+const full = p => [p.name, p.shade && !p.name.includes(p.shade) ? p.shade : ''].filter(Boolean).join(' ');
+const today = () => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()]; };
+const svg = (d, n = 24, w = 2) => `<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" aria-hidden="true">${d}</svg>`;
+const GO = svg('<path d="M9 4l8 8-8 8"/>', 18, 2.2), BACK = svg('<path d="M15 4l-8 8 8 8"/>'), SHUT = svg('<path d="M5 5l14 14M19 5L5 19"/>');
+const LENS = '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>';
+function art(p) {
+  const t = toneOf(p);
+  if (/^https:\/\//.test(p.photo_url || '')) return `<span class="art" style="background:${t[0]}"><img src="${esc(p.photo_url)}" alt=""></span>`;
+  const a = ART[ART_OF[kind(p)]] || ART.pump;
+  return `<span class="art" style="background:${t[0]}"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="${a[0]}" fill="${t[1]}"/><path d="${a[1]}" fill="${t[2]}"/><path d="${a[2]}" fill="${t[3]}"/></svg></span>`;
+}
+let toastT;
+function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 3200); }
+
+// ---- 자료 ----
+let D = null;
+const ui = { menu: 'Home', tab: 0, chip: '전체', sub: '전체', q: '', undo: null };
+const item = id => D.items.find(p => p.id === id), save = id => D.saves.find(s => s.id === id);
+const picked = () => D.items.filter(p => p.picked);
+const shelf = () => picked().filter(p => p.state !== '패스');
+const unsure = () => shelf().filter(p => p.needs_review);
+const found = s => D.items.filter(p => p.save_id === s.id).sort((a, b) => a.at_sec - b.at_sec);
+const toPick = () => D.saves.filter(s => s.status === 'done' && !s.chosen_at && found(s).length);
+async function call(body) {
+  let r;
+  try { r = await fetch(API, { method: 'POST', headers: { 'content-type': 'application/json', 'x-save-key': /^[\x20-\x7e]*$/.test(mem.k) ? mem.k : '' }, body: JSON.stringify(body) }); }
+  catch { throw new Error('인터넷 연결을 확인해 주세요.'); }
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401) { const e = new Error(j.error || '암호가 맞지 않아요.'); e.key = true; throw e; }
+  if (!r.ok) throw new Error(j.error || '잠시 뒤 다시 해주세요.');
+  return j;
+}
+let busy = 0, seq = 0;
+async function load() {
+  if (busy) return;
+  const n = ++seq, fresh = await call({ do: 'list' });
+  if (busy || n !== seq) return; // 읽는 사이에 고친 것이 있으면 옛 자료로 덮지 않습니다
+  const changed = JSON.stringify(fresh) !== JSON.stringify(D);
+  D = fresh;
+  if (changed) redraw();
+}
+async function change(id, set) { // 화면을 먼저 바꾸고, 저장에 실패하면 되돌립니다
+  const p = item(id), old = {};
+  for (const k in set) old[k] = p[k];
+  Object.assign(p, set); redraw(); busy++; seq++;
+  try { await call({ do: 'edit', id, set }); return true; }
+  catch (e) { Object.assign(item(id), old); redraw(); fail(e); return false; }
+  finally { busy--; }
+}
+function fail(e) { if (e.key) { mem.k = ''; login(e.message); } else toast(e.message); }
+
+// ---- 화면 ----
+const nav = k => `<nav class="nav" aria-label="메뉴">${[['Home', '전체', '<path d="M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z"/>'], ['Search', '찾기', LENS], ['Taste', '내 취향', '<circle cx="9" cy="9" r="5.5"/><circle cx="15" cy="15" r="5.5"/>']].map(([m, l, d]) => `<button data-do="menu" data-v="${m}"${m === k ? ' aria-current="page"' : ''}>${svg(d, 24, 1.8)}${l}</button>`).join('')}</nav>`;
+const chip = (act, l, on, none) => `<button class="chip${none ? ' none' : ''}" data-do="${act}" data-v="${esc(l)}" aria-pressed="${on}">${esc(l)}</button>`;
+const backBtn = `<button class="icon" data-do="back" aria-label="뒤로">${BACK}</button>`;
+
+const View = {
+  Home() {
+    const L = shelf(), [y, m, d] = today(), seed = [y, m, d].join('-');
+    const three = picked().filter(p => p.state !== '패스').map(p => [hash(seed + p.id), p]).sort((a, b) => a[0] - b[0]).slice(0, 3).map(x => x[1]);
+    const working = D.saves.filter(s => s.status === 'working').length, un = unsure().length;
+    const asks = toPick().map(s => `<button class="ask" data-do="open" data-k="Pick" data-id="${s.id}"><span>새로 찾은 제품 ${found(s).length}개, 고르기</span>${GO}</button>`).join('')
+      + (un ? `<button class="ask" data-do="open" data-k="Review"><span>확인할 것 ${un}개</span>${GO}</button>` : '')
+      + (working ? `<div class="ask wait">영상 ${working}개를 읽고 있어요</div>` : '');
+    let body;
+    if (ui.tab) body = `<p class="none-msg">${ui.tab === 1 ? '선물' : '인사이트'} 칸은 다음에 열려요.<br>지금은 화장품부터 쓸 수 있어요.</p>`;
+    else {
+      const subs = SUBS[ui.chip] || [], inCat = L.filter(p => ui.chip === '전체' || p.category === ui.chip);
+      const n = s => inCat.filter(p => p.subcategory === s).length;
+      const list = ui.sub === '전체' ? inCat : inCat.filter(p => p.subcategory === ui.sub);
+      const has = c => L.some(p => p.category === c);
+      body = `<div class="row chips" data-keep="chips">${chip('chip', '전체', ui.chip === '전체')}${Object.keys(SUBS).sort((a, b) => has(b) - has(a)).map(c => chip('chip', c, ui.chip === c, !has(c))).join('')}</div>`
+        + (subs.length ? `<div class="row subs" data-keep="subs">${[['전체', inCat.length], ...subs.map(s => [s, n(s)]).sort((a, b) => !a[1] - !b[1])].map(([s, c]) => `<button data-do="sub" data-v="${s}" class="${c ? '' : 'none'}" aria-pressed="${ui.sub === s}">${s}${c ? ` <span>${c}</span>` : ''}</button>`).join('')}</div>` : '')
+        + (list.length ? `<div class="g3">${list.map(p => `<button class="cell" data-do="open" data-k="Product" data-id="${p.id}">${art(p)}<i>${esc(p.brand)}</i><b>${esc(full(p))}</b></button>`).join('')}</div>`
+          : `<p class="none-msg">아직 담은 제품이 없어요.<br>${toPick().length ? '맨 위에서 찾은 제품을 골라보세요.' : '영상을 보다가 공유 버튼으로 넣어보세요.'}</p>`);
+    }
+    return `<div class="scroll"><div class="asks">${asks}</div>`
+      + (three.length ? `<div class="head"><h1>오늘 다시 볼 ${three.length}개</h1><span>${m}월 ${d}일</span></div><div class="g3 today">${three.map(p => `<button style="background:${toneOf(p)[0]}" data-do="open" data-k="Product" data-id="${p.id}">${art(p)}<b>${esc([p.brand, p.name].filter(Boolean).join(' '))}</b></button>`).join('')}</div>` : '<h1>위시리스트</h1>')
+      + `<div class="tabs">${['화장품', '선물', '인사이트'].map((t, i) => `<button data-do="tab" data-v="${i}" aria-pressed="${ui.tab === i}">${t} <span>${i ? '' : L.length || ''}</span></button>`).join('')}</div>${body}</div>${nav('Home')}`;
+  },
+  Pick(l) {
+    const s = save(l.id), L = s ? found(s) : [];
+    l.on ||= new Set(L.filter(p => p.picked).map(p => p.id));
+    const n = L.filter(p => l.on.has(p.id)).length;
+    return `<div class="scroll"><button class="icon" data-do="back" aria-label="닫기">${SHUT}</button><h1 class="big" style="margin-top:8px">이 영상에 나온 제품이 ${L.length}개예요.<br>어떤 걸 담을까요?</h1><p class="src">${esc([s?.title, s?.author].filter(Boolean).join(', '))}</p>`
+      + `<div class="card">${L.map(p => `<button data-do="tick" data-id="${p.id}" aria-pressed="${l.on.has(p.id)}">${art(p)}<span class="txt"><small>${esc([mmss(p.at_sec || 0), kind(p)].filter(Boolean).join(' · '))}</small><b>${esc([p.brand, full(p)].filter(Boolean).join(' '))}</b><em>${esc(p.context)}</em></span><span class="tick"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2.2" aria-hidden="true"><path d="M3 8.5l3.5 3.5L13 4.5"/></svg></span></button>`).join('')}</div></div>`
+      + `<div class="foot"><button class="main" data-do="pick">${n ? n + '개 담기' : '담지 않고 넘기기'}</button></div>`;
+  },
+  Product(l) {
+    const p = item(l.id), s = save(p.save_id), hints = { '관심': '사고 싶은 목록에 남아 있어요.', '구매함': '목록에 그대로 있어요. 후기는 안 적어도 괜찮아요.', '패스': '목록에서 빠져요. 찾기에서는 계속 나와요.' };
+    return `<div class="scroll"><div class="hero">${art(p)}<button class="icon" data-do="back" aria-label="뒤로">${BACK}</button><button class="photo" data-do="photo">${p.photo_url ? '사진 바꾸기' : '사진 넣기'}</button></div>`
+      + `<div class="meta">${esc([p.brand, [...new Set([p.category, p.subcategory])].filter(Boolean).join(', ')].filter(Boolean).join(' · '))}</div><h1 style="margin-top:4px;font-size:23px">${esc(full(p))}</h1><p class="why">${esc(p.context)}</p>`
+      + (/^https:\/\//.test(p.link || '') ? `<a class="main" style="margin-top:16px;min-height:52px;font-size:16px" href="${esc(p.link)}" target="_blank" rel="noopener"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5v13l11-6.5z" fill="#fff"/></svg>영상 ${mmss(p.at_sec || 0)}에서 다시 보기</a>` : '')
+      + `<div class="hint" style="margin-top:8px">${esc([s?.author, s?.title].filter(Boolean).join(', '))}</div>`
+      + `<h2 style="margin-top:28px">지금 상태</h2><div class="states">${Object.keys(hints).map(t => `<button data-do="state" data-v="${t}" aria-pressed="${p.state === t}">${t}</button>`).join('')}</div><div class="hint">${hints[p.state] || ''}</div>`
+      + (p.state === '구매함' ? `<input class="field" style="margin-top:10px" data-note aria-label="한 줄 후기" placeholder="한 줄 후기" maxlength="300" value="${esc(p.note)}">` : '')
+      + `<div style="margin-top:28px;border-top:1px solid var(--line)"><button class="more" data-do="open" data-k="Fix" data-id="${p.id}">이름이나 분류 고치기${GO}</button>${s && found(s).length > 1 ? `<button class="more" data-do="open" data-k="Pick" data-id="${s.id}">이 영상에서 다시 고르기${GO}</button>` : ''}</div></div>`;
+  },
+  Review() {
+    const L = unsure(), p = L[0];
+    if (!p) return `<div class="scroll">${backBtn}<h1 style="margin-top:8px">확인할 것이 없어요</h1><p class="big" style="margin-top:150px;font-size:28px;line-height:1.4;font-weight:700;letter-spacing:-.02em">모두 제자리에 들어갔어요.</p>${ui.undo ? '<button class="main gray" style="width:auto;margin-top:22px;padding:0 20px;min-height:52px;font-size:16px" data-do="undo">방금 고른 것 되돌리기</button>' : ''}</div>`;
+    const ok = p.category && (p.subcategory || !SUBS[p.category].length);
+    return `<div class="scroll rev">${backBtn}<h1 style="margin-top:8px">확인할 것 ${L.length}개</h1>${art(p)}<div class="meta">${esc([p.brand, full(p)].filter(Boolean).join(' '))}</div><h1 style="margin-top:6px;font-size:24px">${ok ? `${esc(kind(p))}에 두면 될까요?` : '어디에 둘까요?'}</h1><p class="why" style="margin-top:8px;font-size:15px;color:var(--mid)">${esc(p.review_reason)}</p></div>`
+      + `<div class="foot ${ok ? 'two' : ''}">${ok ? `<button class="main" data-do="ok" data-id="${p.id}">맞아요</button>` : ''}<button class="main ${ok ? 'gray' : ''}" data-do="open" data-k="Fix" data-id="${p.id}">직접 고르기</button></div>`;
+  },
+  Fix(l) {
+    const p = item(l.id);
+    l.f ||= { brand: p.brand || '', name: p.name || '', cat: p.category || '', sub: p.subcategory || (p.category === '향수' ? '향수' : '') };
+    const f = l.f, ok = f.sub && f.name.trim();
+    return `<div class="scroll">${backBtn}<h1 style="margin-top:8px">직접 고르기</h1><label class="lab" for="f-b">브랜드</label><input class="field" id="f-b" data-f="brand" maxlength="80" value="${esc(f.brand)}"><label class="lab" for="f-n">제품 이름</label><input class="field" id="f-n" data-f="name" maxlength="160" value="${esc(f.name)}">`
+      + Object.entries(SUBS).map(([c, L]) => `<div class="lab" style="color:var(--sub)">${c}</div><div class="wrap">${(L.length ? L : [c]).map(s => `<button class="chip" data-do="cat" data-c="${c}" data-v="${s}" aria-pressed="${f.cat === c && f.sub === s}">${s}</button>`).join('')}</div>`).join('')
+      + `</div><div class="foot"><button class="main" data-do="fix" aria-disabled="${!ok}">${!f.name.trim() ? '이름을 적어주세요' : f.sub ? esc(f.sub) + '에 저장' : '분류를 골라주세요'}</button></div>`;
+  },
+  Search() {
+    return `<div class="scroll"><h1><label for="q">기억나는 말로 찾기</label></h1><div class="q">${svg(LENS, 22)}<input id="q" type="search" enterkeyhint="search" autocomplete="off" placeholder="모공, 광채, 립" value="${esc(ui.q)}"></div><div id="hits">${hits()}</div></div>${nav('Search')}`;
+  },
+  Taste() {
+    const L = shelf(), [y, m] = today(), mon = L.filter(p => { const d = new Date(p.created_at); return d.getFullYear() === y && d.getMonth() + 1 === m; });
+    const top = (f, X = L) => Object.entries(X.reduce((a, p) => { const k = f(p); if (k) a[k] = (a[k] || 0) + 1; return a; }, {})).sort((a, b) => b[1] - a[1]);
+    const k = top(kind), b = top(p => p.brand), km = top(kind, mon);
+    const row = (n, t) => `<div class="stat"><b>${n}개</b><span>${t}</span></div>`;
+    if (!L.length) return `<div class="scroll"><h1>내 취향</h1><p class="none-msg">담은 제품이 생기면<br>여기에 모아 보여드려요.</p></div>${nav('Taste')}`;
+    return `<div class="scroll"><div class="mosaic" aria-hidden="true">${Array.from({ length: 18 }, (_, i) => { const t = toneOf(L[i % L.length]); return `<div style="background:${t[Math.floor(i / L.length) % 4]}"></div>`; }).join('')}</div><h1 class="big">${!mon.length ? `${m}월에는 아직<br>담은 제품이 없어요` : km[0]?.[1] > (km[1]?.[1] || 1) ? `${m}월에는 ${esc(km[0][0])} 제품을<br>가장 많이 담았어요` : `${m}월에는 제품을<br>${mon.length}개 담았어요`}</h1><div style="margin-top:16px;border-top:1px solid var(--line)">${k.slice(0, 3).map(([n, c]) => row(c, esc(n))).join('')}${b[0]?.[1] > 1 ? row(b[0][1], `${esc(b[0][0])}. 가장 자주 담은 브랜드예요.`) : ''}</div></div>${nav('Taste')}`;
+  }
+};
+// 저장한 것에 자주 나오는 말
+const COMMON = new Set('제품 제품입니다 추천함 추천 사용 도움 효과 효과적인 관리 간편하게 자연스러운 함께 때 있는 좋은 좋아요 피부 있어요 주는 많이 바로 매우 정말 아주 특히 합니다 입니다 좋습니다'.split(' '));
+function words() {
+  const c = {};
+  for (const p of picked()) for (const w of new Set([kind(p), p.brand, ...String(p.context || '').split(/[^가-힣A-Za-z]+/).map(w => w.replace(/(에서|으로|까지|처럼|이나|하고|에게|은|는|이|가|을|를|에|의|와|과|로|도)$/, ''))])) if (w && w.length > 1 && w.length < 9 && !COMMON.has(w)) c[w] = (c[w] || 0) + 1;
+  return Object.entries(c).filter(x => x[1] > 1).sort((a, b) => b[1] - a[1]).slice(0, 8).map(x => x[0]);
+}
+function hits() {
+  const q = ui.q.trim().toLowerCase(), hay = p => [p.context, p.brand, p.name, p.shade, p.category, p.subcategory, p.note, save(p.save_id)?.title, save(p.save_id)?.author].filter(Boolean).join(' ').toLowerCase();
+  const L = picked().filter(p => q.split(/\s+/).every(w => hay(p).includes(w)));
+  const lit = t => { t = String(t ?? ''); const i = q ? t.toLowerCase().indexOf(q) : -1; return i < 0 ? esc(t) : esc(t.slice(0, i)) + '<mark>' + esc(t.slice(i, i + q.length)) + '</mark>' + esc(t.slice(i + q.length)); };
+  const W = words();
+  return (W.length ? `<div class="row" style="margin-top:12px" data-keep="words">${W.map(w => chip('word', w, q === w.toLowerCase())).join('')}</div>` : '')
+    + `<div class="count">${q ? L.length + '개 찾았어요' : '담은 것 ' + L.length + '개'}</div>`
+    + (L.length ? L.map(p => `<button class="hit" data-do="open" data-k="Product" data-id="${p.id}">${art(p)}<span class="txt"><small>${esc([kind(p), p.brand, p.state === '관심' ? '' : p.state].filter(Boolean).join(', '))}</small><b>${lit(full(p))}</b><em>${lit(p.context)}</em></span></button>`).join('')
+      : `<p class="none-msg" style="margin-top:40px">${picked().length ? '담은 것 중에는 없어요.<br>다른 말로 찾아보세요.' : '아직 담은 제품이 없어요.'}</p>`);
+}
+
+// ---- 화면 쌓기: 뒤로 가면 직전 자리 그대로 ----
+const root = $('#app'), menus = {}, stack = [];
+const top = () => stack[stack.length - 1] || menus[ui.menu];
+function layer(k, id) { const el = document.createElement('div'); el.className = 'layer'; root.append(el); return { k, id, el }; }
+function draw(l) {
+  const at = $('.scroll', l.el)?.scrollTop || 0, keep = {};
+  l.el.querySelectorAll('[data-keep]').forEach(e => { keep[e.dataset.keep] = e.scrollLeft; });
+  l.el.innerHTML = View[l.k](l);
+  $('.scroll', l.el).scrollTop = at;
+  l.el.querySelectorAll('[data-keep]').forEach(e => { e.scrollLeft = keep[e.dataset.keep] || 0; });
+}
+function show() { const t = top(); for (const l of [...Object.values(menus), ...stack]) l.el.hidden = l !== t; }
+function redraw() {
+  if (!menus.Home) return;
+  const a = document.activeElement;
+  for (const l of [...Object.values(menus), ...stack]) {
+    if (l === top() && a?.matches?.('input') && l.el.contains(a)) { if (l.k === 'Search') $('#hits').innerHTML = hits(); continue; } // 적는 중인 칸은 건드리지 않습니다
+    const hid = l.el.hidden; l.el.hidden = false; draw(l); l.el.hidden = hid;
+  }
+  show();
+}
+function open(k, id) { stack.push(layer(k, id)); history.pushState({ n: stack.length }, ''); draw(top()); show(); }
+let after = null;
+const back = then => { after = then || null; history.back(); };
+addEventListener('popstate', e => {
+  const n = e.state?.n || 0;
+  while (stack.length > n) stack.pop().el.remove();
+  if (stack.length < n) history.go(stack.length - n); // 앞으로 가기는 쓰지 않습니다
+  if (menus.Home) { redraw(); }
+  const f = after; after = null; f?.();
+});
+
+// ---- 누르기 ----
+const act = {
+  menu(v) { ui.menu = v; if (!menus[v]) { menus[v] = layer(v); draw(menus[v]); } show(); },
+  tab(v) { ui.tab = +v; draw(top()); },
+  chip(v) { ui.chip = v; ui.sub = '전체'; draw(top()); },
+  sub(v) { ui.sub = v; draw(top()); },
+  word(v) { ui.q = ui.q === v ? '' : v; $('#q').value = ui.q; draw(top()); },
+  open(_, e) { open(e.dataset.k, e.dataset.id); },
+  back() { back(); },
+  tick(_, e) { const s = top().on, id = e.dataset.id; s.has(id) ? s.delete(id) : s.add(id); draw(top()); },
+  async pick() {
+    const l = top(), L = found(save(l.id)), on = L.filter(p => l.on.has(p.id)).map(p => p.id), off = L.filter(p => !l.on.has(p.id)).map(p => p.id);
+    if (l.busy) return; l.busy = true; busy++; seq++;
+    try {
+      await call({ do: 'pick', save: l.id, on, off });
+      for (const p of L) p.picked = on.includes(p.id);
+      save(l.id).chosen_at = new Date().toISOString();
+      if (top() === l) back(() => toast(on.length ? on.length + '개를 담았어요.' : '담지 않고 넘겼어요.'));
+    } catch (e) { fail(e); } finally { busy--; l.busy = false; }
+  },
+  state(v) { const p = item(top().id); if (p.state !== v) change(p.id, { state: v }); },
+  ok(_, e) { const id = e.dataset.id; ui.undo = { id, set: { needs_review: true } }; change(id, { needs_review: false }); },
+  undo() { const u = ui.undo; ui.undo = null; if (u && item(u.id)) change(u.id, u.set); },
+  cat(v, e) { const f = top().f; f.cat = e.dataset.c; f.sub = v; draw(top()); },
+  async fix() {
+    const l = top(), f = l.f, p = item(l.id);
+    if (!f.sub || !f.name.trim() || l.busy) return;
+    l.busy = true;
+    const set = { brand: f.brand.trim(), name: f.name.trim(), category: f.cat, subcategory: f.sub === f.cat ? null : f.sub, needs_review: false };
+    const undo = { id: p.id, set: { brand: p.brand || '', name: p.name, ...(p.category ? { category: p.category } : {}), subcategory: p.subcategory, needs_review: p.needs_review } };
+    if (await change(l.id, set)) { ui.undo = undo; if (top() === l) back(); }
+    l.busy = false;
+  },
+  photo() { $('#file').click(); }
+};
+document.addEventListener('click', e => { const b = e.target.closest('[data-do]'); if (b && D) act[b.dataset.do]?.(b.dataset.v, b); });
+document.addEventListener('input', e => {
+  if (e.target.id === 'q') { ui.q = e.target.value; $('#hits').innerHTML = hits(); }
+  const k = e.target.dataset?.f;
+  if (k) { const l = top(); l.f[k] = e.target.value; const t = document.createElement('div'); t.innerHTML = View.Fix(l); $('.foot', l.el).replaceWith($('.foot', t)); }
+});
+document.addEventListener('change', e => { if (e.target.matches('[data-note]')) { const p = item(top().id); if ((p.note || '') !== e.target.value) change(p.id, { note: e.target.value }); } });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('#q,[data-note],[data-f]')) e.target.blur(); });
+$('#file').addEventListener('change', async e => {
+  const f = e.target.files[0], p = item(top().id); e.target.value = '';
+  if (!f || !p) return;
+  toast('사진을 올리는 중이에요.'); busy++; seq++;
+  try {
+    const url = URL.createObjectURL(f), img = new Image(); img.src = url;
+    try { await img.decode(); } catch { throw new Error('이 사진은 읽을 수 없어요.'); }
+    const r = Math.min(1, 1000 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * r); c.height = Math.round(img.naturalHeight * r);
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+    p.photo_url = (await call({ do: 'photo', id: p.id, jpeg: c.toDataURL('image/jpeg', .84).split(',')[1] })).photo_url;
+    redraw(); toast('사진을 바꿨어요.');
+  } catch (err) { fail(err); } finally { busy--; }
+});
+
+// ---- 시작 ----
+function login(msg) {
+  D = null; stack.splice(0).forEach(l => l.el.remove()); for (const k in menus) { menus[k].el.remove(); delete menus[k]; }
+  root.innerHTML = `<form class="layer"><div class="scroll" style="padding-top:calc(96px + var(--top))"><h1 class="big">내 위시리스트를 열게요</h1><p class="src">단축어에 넣은 암호를 적어주세요. 이 기기에서는 한 번만 적으면 돼요.</p><input type="text" name="username" autocomplete="username" value="wishlist" hidden><label class="lab" for="pw">암호</label><input class="field" id="pw" type="password" autocomplete="current-password" required><p class="hint" role="alert" style="color:#B3261E;font-size:14px">${esc(msg)}</p></div><div class="foot"><button class="main">열기</button></div></form>`;
+  $('form').onsubmit = e => { e.preventDefault(); mem.k = $('#pw').value.trim(); start(); };
+}
+async function start() {
+  if (!mem.k) return login('');
+  if (!$('form')) root.innerHTML = '<div class="layer"><div class="scroll"><p class="src">불러오는 중이에요.</p></div></div>'; else $('form .main').textContent = '여는 중이에요';
+  try { const d = await call({ do: 'list' }); root.innerHTML = ''; D = d; menus.Home = layer('Home'); ui.menu = 'Home'; draw(menus.Home); show(); }
+  catch (e) {
+    if (e.key) { mem.k = ''; return login(e.message); }
+    root.innerHTML = `<div class="layer"><div class="scroll"><h1>${esc(e.message)}</h1><button class="main" style="margin-top:22px" id="again">다시 열기</button></div></div>`; $('#again').onclick = start;
+  }
+}
+const refresh = () => { if (D && !document.hidden) load().catch(e => { if (e.key) fail(e); }); };
+document.addEventListener('visibilitychange', refresh);
+setInterval(() => { if (D?.saves.some(s => s.status === 'working')) refresh(); }, 15000);
+history.replaceState({ n: 0 }, '');
+start();
