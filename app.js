@@ -181,7 +181,8 @@ function face(n) { // 카드 사진: 캡처에서 글자 없이 사진만 있는
   const x = (n.slides || []).find((x, i) => i && x.h / x.w < 1.5 && (x.box[2] - x.box[0]) < 700), C = 358 / 214;
   if (!x || dead.has(x.photo)) return thumb(n) && !dead.has(thumb(n)) ? `<img class="whole" src="${esc(thumb(n))}" alt="" referrerpolicy="no-referrer">` : '';
   const [t, l, b, r] = x.box; let w = (r - l) / 1000 * x.w, h = (b - t) / 1000 * x.h, X = l / 1000 * x.w, Y = t / 1000 * x.h;
-  if (w / h < C) { const v = w / C; Y += (h - v) / 2; h = v; } else { const v = h * C; X += (w - v) / 2; w = v; }
+  if (w / h < C) { const v = Math.min(w / C, h * .72); X += (w - v * C) / 2; w = v * C; h = v; } // 가운데 재생 표시가 잘려 보이지 않게 위쪽을 씁니다
+  else { const v = h * C; X += (w - v) / 2; w = v; }
   return `<img src="${esc(x.photo)}" alt="" style="width:${x.w / w * 100}%;height:${x.h / h * 100}%;left:${-X / w * 100}%;top:${-Y / h * 100}%">`;
 }
 function gist(n) { // 카드에 보여줄 정리 한 줄은 날마다 바뀝니다
@@ -539,8 +540,8 @@ addEventListener('message', e => { // 임베드가 알려주는 높이에 맞춥
 // ---- 카드 넘기기: 4.5초마다 다음 장, 손을 대면 멈춥니다 ----
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 setInterval(() => {
-  const l = D && top(), r = l?.k === 'NHome' && $('.roll', l.el); if (!r || ui.held || ui.panel || document.hidden || calm.matches || r.children.length < 2) return;
-  const at = Math.round(r.scrollLeft / r.clientWidth); r.scrollTo({ left: r.children[(at + 1) % r.children.length].offsetLeft - r.children[0].offsetLeft, behavior: 'smooth' });
+  const l = D && top(), r = l?.k === 'NHome' && $('.roll', l.el); if (!r || ui.held || ui.panel || document.hidden || r.children.length < 2) return;
+  const at = Math.round(r.scrollLeft / r.clientWidth); r.scrollTo({ left: r.children[(at + 1) % r.children.length].offsetLeft - r.children[0].offsetLeft, behavior: calm.matches ? 'instant' : 'smooth' }); // 움직임 줄이기를 켠 기기에서는 미끄러지지 않고 바로 바뀝니다
 }, 4500);
 for (const t of ['pointerdown', 'wheel', 'focusin']) document.addEventListener(t, e => { if (e.target.closest?.('.roll')) ui.held = true; }, { passive: true });
 document.addEventListener('scroll', e => { if (e.target.matches?.('.roll')) dots(e.target.closest('.layer')); }, true);
