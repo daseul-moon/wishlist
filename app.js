@@ -74,6 +74,20 @@ const onlyMiss = s => missing(s).length > 0 && !asking(s).length;
 const tube = s => !s.source || s.source === 'youtube';
 const notes = () => D.insights || [], note = id => notes().find(n => n.id === id), live = () => notes().filter(n => !n.passed);
 const whence = n => { const s = save(n.save_id); return [s?.author, /instagram/.test(s?.source) ? (/\/reel\//.test(s.url) ? '인스타 릴스' : '인스타') : s?.source === s?.author ? '' : s?.source].filter(Boolean).join(', '); };
+// 인스타와 X가 내주는 공식 임베드 주소
+function embedOf(s) {
+  const ig = /^https:\/\/www\.instagram\.com\/(p|reel)\/([\w-]+)\/$/.exec(s?.url || ''), x = /^https:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\/\w+\/status\/(\d+)/.exec(s?.url || '');
+  return ig ? `https://www.instagram.com/${ig[1]}/${ig[2]}/embed/` : x ? `https://platform.twitter.com/embed/Tweet.html?id=${x[1]}&lang=ko&dnt=true` : '';
+}
+const thumb = n => n.slides?.[0]?.photo || n.image || '';
+function slide(x, i, n) { // 캡처에서 게시물 사진 부분만 보이게 잘라 보여줍니다
+  const [t, l, b, r] = x.box, w = (r - l) / 1000, h = (b - t) / 1000;
+  return `<figure><div class="shot" style="aspect-ratio:${(w * x.w).toFixed(1)}/${(h * x.h).toFixed(1)}"><img src="${esc(x.photo)}" alt="" style="width:${100 / w}%;height:${100 / h}%;left:${-l / 10 / w}%;top:${-t / 10 / h}%"></div><figcaption><small>${i + 1} / ${n}</small>${x.title ? `<b>${esc(x.title)}</b>` : ''}${x.text ? `<p>${esc(x.text)}</p>` : ''}</figcaption></figure>`;
+}
+function point(t) { // '제목: 설명'은 두 줄로, 사이트 주소는 누를 수 있게
+  const i = t.indexOf(': '), link = s => esc(s).replace(/(?<![\w.@-])((?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[\w\-./]*)?)(?![\w@])/gi, '<a href="https://$1" target="_blank" rel="noopener">$1</a>');
+  return i > 0 && i < 60 ? `<b>${link(t.slice(0, i))}</b><span>${link(t.slice(i + 2))}</span>` : `<span>${link(t)}</span>`;
+}
 const toPick = () => D.saves.filter(s => s.status === 'done' && !s.chosen_at && found(s).length && !onlyMiss(s));
 async function call(body, to = API) {
   let r;
@@ -150,7 +164,7 @@ const View = {
     if (ui.tab === 1) body = `<p class="none-msg">선물 칸은 다음에 열려요.<br>지금은 화장품과 인사이트를 쓸 수 있어요.</p>` + wait('gift');
     else if (ui.tab === 2) {
       const N = live(), has = TOPICS.filter(t => N.some(n => n.topic === t)), on = has.includes(ui.topic) ? ui.topic : '전체';
-      body = N.length ? `<div class="row chips" data-keep="topics">${['전체', ...has].map(t => chip('topic', t, on === t)).join('')}</div>${N.filter(n => on === '전체' || n.topic === on).map(n => `<button class="tip" data-do="open" data-k="Insight" data-id="${n.id}"><small>${esc(n.topic)}</small><b>${esc(n.line)}</b><span>${esc(whence(n))}${n.enough ? '' : ' · 사진 속 내용은 아직이에요'}</span></button>`).join('')}`
+      body = N.length ? `<div class="row chips" data-keep="topics">${['전체', ...has].map(t => chip('topic', t, on === t)).join('')}</div>${N.filter(n => on === '전체' || n.topic === on).map(n => `<button class="tip" data-do="open" data-k="Insight" data-id="${n.id}"><div><small>${esc(n.topic)}</small><b>${esc(n.line)}</b><span>${esc(whence(n))}</span></div>${thumb(n) && !dead.has(thumb(n)) ? `<img src="${esc(thumb(n))}" alt="" referrerpolicy="no-referrer" loading="lazy">` : ''}</button>`).join('')}`
         : '<p class="none-msg">아직 담은 인사이트가 없어요.<br>게시물을 보다가 공유 버튼으로 넣어보세요.</p>';
     }
     else {
@@ -199,15 +213,18 @@ const View = {
   },
   Insight(l) {
     const n = note(l.id), s = save(n.save_id), P = n.plans || [], done = P.filter(p => p.done).length;
-    const ask = `<button class="main gray" data-do="shots">${l.busy ? '캡처를 읽고 있어요' : '캡처 고르기'}</button>`;
-    return `<div class="scroll note"><div class="band"><button class="icon" data-do="back" aria-label="뒤로">${BACK}</button><button class="topic" data-do="open" data-k="Topic" data-id="${n.id}" aria-label="주제 바꾸기, 지금은 ${esc(n.topic)}">${esc(n.topic)}${svg('<path d="M5 9l7 7 7-7"/>', 14, 2.4)}</button><h1>${esc(n.line)}</h1><div class="from"><span>${esc(whence(n))}</span><a href="${esc(/^https?:/.test(s?.url || '') ? s.url : '#')}" target="_blank" rel="noopener">원본 보기</a></div></div>`
-      + (n.enough ? '' : `<div class="oops" style="margin-top:20px;padding-bottom:14px"><p style="margin:0 0 12px;color:var(--ink)">${n.points?.length ? '본문만 읽었어요. 사진 속 내용까지 정리하려면 게시물을 캡처해서 넣어주세요.' : '링크만으로는 내용을 읽지 못했어요. 캡처를 넣어주면 정리할게요.'}</p>${ask}</div>`)
+    const S = n.slides || [], em = S.length ? '' : embedOf(s), off = !em && !S.length && n.image && !dead.has(n.image);
+    return `<div class="scroll note"><div class="band"><button class="icon" data-do="back" aria-label="뒤로">${BACK}</button><button class="topic" data-do="open" data-k="Topic" data-id="${n.id}" aria-label="주제 바꾸기, 지금은 ${esc(n.topic)}">${esc(n.topic)}${svg('<path d="M5 9l7 7 7-7"/>', 14, 2.4)}</button><h1>${esc(n.line)}</h1><div class="from"><span>${esc([s?.title, whence(n)].filter(Boolean).join(' · '))}</span><a href="${esc(/^https?:/.test(s?.url || '') ? s.url : '#')}" target="_blank" rel="noopener">원본 보기</a></div></div>`
+      + (S.length ? `<div class="slides" data-keep="slides" tabindex="0" aria-label="게시물 사진과 설명">${S.map((x, i) => slide(x, i, S.length)).join('')}</div>${S.length > 1 ? `<div class="turn"><button data-do="turn" data-v="-1" aria-label="이전 사진">${svg('<path d="M15 4l-8 8 8 8"/>', 22)}</button><span>옆으로 넘겨 보세요</span><button data-do="turn" data-v="1" aria-label="다음 사진">${svg('<path d="M9 4l8 8-8 8"/>', 22)}</button></div>` : ''}` : '')
+      + (em ? `<div class="embed" data-src="${esc(em)}"><iframe src="${esc(em)}" title="원본 게시물" scrolling="no" allow="encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe></div>` : '')
+      + (off ? `<img class="cover" src="${esc(n.image)}" alt="" referrerpolicy="no-referrer">` : '')
       + (n.numbers?.length ? `<h2>숫자로 보면</h2><div class="nums">${n.numbers.map(x => `<div><b>${esc(x.value)}</b><span>${esc(x.label)}</span></div>`).join('')}</div>` : '')
-      + (n.points?.length ? `<h2>내용 정리</h2><ul>${n.points.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '')
+      + (n.points?.length ? `<h2>한눈에 정리</h2><ul>${n.points.map(t => `<li>${point(t)}</li>`).join('')}</ul>` : '')
+      + (S.length ? '' : `<div class="oops" style="margin-top:24px;padding-bottom:14px"><p style="margin:0 0 12px;color:var(--ink)">${n.points?.length ? '사진마다 설명을 붙여서 한 장씩 넘겨 보고 싶으면, 게시물을 순서대로 캡처해서 넣어주세요.' : '링크만으로는 내용을 읽지 못했어요. 캡처를 넣어주면 정리할게요.'}</p><button class="main gray" data-do="shots">${l.busy ? '캡처를 읽고 있어요' : '캡처 고르기'}</button></div>`)
       + `<h2>내가 해볼 것 ${P.length ? `<small>${P.length}개 중 ${done}개 해봤어요</small>` : ''}</h2>${P.map((p, i) => `<div class="plan"><button data-do="plan" data-v="${i}" aria-pressed="${!!p.done}"><span class="tick"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2.2" aria-hidden="true"><path d="M3 8.5l3.5 3.5L13 4.5"/></svg></span><span>${esc(p.text)}</span></button><button class="x" data-do="unplan" data-v="${i}" aria-label="${esc(p.text)} 지우기">${svg('<path d="M5 5l14 14M19 5L5 19"/>', 18)}</button></div>`).join('')}`
       + `<form class="todo"><input class="field" data-plan aria-label="해볼 것 추가" placeholder="해볼 것 추가" maxlength="200" autocomplete="off" enterkeyhint="done" value="${esc(l.draft)}"><button class="main">추가</button></form>`
       + `<button class="main gray" style="margin-top:32px" data-do="passnote" aria-pressed="${n.passed}">패스</button><p class="hint">${n.passed ? '목록에서 빠졌어요. 찾기에서는 계속 나와요. 다시 누르면 돌아와요.' : '패스하면 목록과 ‘오늘 다시 볼 3개’에서 빠져요.'}</p>`
-      + (n.enough ? `<button class="more" style="margin-top:20px;border-top:1px solid var(--line)" data-do="shots">${l.busy ? '캡처를 읽고 있어요' : '캡처 넣어서 다시 정리하기'}${GO}</button>` : '') + '</div>';
+      + (S.length ? `<button class="more" style="margin-top:20px;border-top:1px solid var(--line)" data-do="shots">${l.busy ? '캡처를 읽고 있어요' : '캡처 다시 고르기'}${GO}</button>` : '') + '</div>';
   },
   Topic(l) {
     const n = note(l.id);
@@ -250,12 +267,12 @@ function words() {
 function hits() {
   const q = ui.q.trim().toLowerCase(), hay = p => [p.context, p.brand, p.name, p.shade, p.category, p.subcategory, p.note, save(p.save_id)?.title, save(p.save_id)?.author].filter(Boolean).join(' ').toLowerCase();
   const L = picked().filter(p => q.split(/\s+/).every(w => hay(p).includes(w)));
-  const N = notes().filter(n => { const t = [n.line, n.topic, ...(n.points || []), ...(n.plans || []).map(p => p.text), n.source_text, whence(n), save(n.save_id)?.title].filter(Boolean).join(' ').toLowerCase(); return q.split(/\s+/).every(w => t.includes(w)); });
+  const N = notes().filter(n => { const t = [n.line, n.topic, ...(n.points || []), ...(n.plans || []).map(p => p.text), n.source_text, n.shot_text, whence(n), save(n.save_id)?.title].filter(Boolean).join(' ').toLowerCase(); return q.split(/\s+/).every(w => t.includes(w)); });
   const lit = t => { t = String(t ?? ''); const i = q ? t.toLowerCase().indexOf(q) : -1; return i < 0 ? esc(t) : esc(t.slice(0, i)) + '<mark>' + esc(t.slice(i, i + q.length)) + '</mark>' + esc(t.slice(i + q.length)); };
   const W = words();
   return (W.length ? `<div class="row" style="margin-top:12px" data-keep="words">${W.map(w => chip('word', w, q === w.toLowerCase())).join('')}</div>` : '')
     + `<div class="count">${q ? L.length + N.length + '개 찾았어요' : '담은 것 ' + (L.length + N.length) + '개'}</div>`
-    + (L.length + N.length ? N.map(n => `<button class="hit" data-do="open" data-k="Insight" data-id="${n.id}"><span class="art say">${esc(n.topic)}</span><span class="txt"><small>${esc(['인사이트', whence(n), n.passed ? '패스' : ''].filter(Boolean).join(', '))}</small><b>${lit(n.line)}</b><em>${lit((q && (n.points || []).find(t => t.toLowerCase().includes(q))) || n.points?.[0] || '')}</em></span></button>`).join('') + L.map(p => `<button class="hit" data-do="open" data-k="Product" data-id="${p.id}">${art(p)}<span class="txt"><small>${esc([kind(p), p.brand, p.state === '관심' ? '' : p.state].filter(Boolean).join(', '))}</small><b>${lit(full(p))}</b><em>${lit(p.context)}</em></span></button>`).join('')
+    + (L.length + N.length ? N.map(n => `<button class="hit" data-do="open" data-k="Insight" data-id="${n.id}">${thumb(n) && !dead.has(thumb(n)) ? `<span class="art"><img src="${esc(thumb(n))}" alt="" referrerpolicy="no-referrer" loading="lazy"></span>` : `<span class="art say">${esc(n.topic)}</span>`}<span class="txt"><small>${esc(['인사이트', whence(n), n.passed ? '패스' : ''].filter(Boolean).join(', '))}</small><b>${lit(n.line)}</b><em>${lit((q && (n.points || []).find(t => t.toLowerCase().includes(q))) || n.points?.[0] || '')}</em></span></button>`).join('') + L.map(p => `<button class="hit" data-do="open" data-k="Product" data-id="${p.id}">${art(p)}<span class="txt"><small>${esc([kind(p), p.brand, p.state === '관심' ? '' : p.state].filter(Boolean).join(', '))}</small><b>${lit(full(p))}</b><em>${lit(p.context)}</em></span></button>`).join('')
       : `<p class="none-msg" style="margin-top:40px">${picked().length + notes().length ? '담은 것 중에는 없어요.<br>다른 말로 찾아보세요.' : '아직 담은 제품이 없어요.'}</p>`);
 }
 
@@ -267,7 +284,15 @@ function draw(l) {
   const at = $('.scroll', l.el)?.scrollTop || 0, keep = {};
   const typing = document.activeElement?.matches?.('[data-plan]') && l.el.contains(document.activeElement);
   l.el.querySelectorAll('[data-keep]').forEach(e => { keep[e.dataset.keep] = e.scrollLeft; });
-  l.el.innerHTML = View[l.k](l);
+  const html = View[l.k](l), was = $('.embed', l.el), t = document.createElement('template');
+  if (was) t.innerHTML = html;
+  const now = was && $('.embed', t.content);
+  if (now && now.dataset.src === was.dataset.src) { // 띄워 둔 게시물은 다시 불러오지 않고, 그 위아래만 새로 그립니다
+    const box = was.parentNode, kids = [...now.parentNode.childNodes], k = kids.indexOf(now);
+    while (box.firstChild !== was) box.firstChild.remove();
+    while (was.nextSibling) was.nextSibling.remove();
+    box.prepend(...kids.slice(0, k)); box.append(...kids.slice(k + 1));
+  } else l.el.innerHTML = html;
   $('.scroll', l.el).scrollTop = at; if (typing) $('[data-plan]', l.el)?.focus({ preventScroll: true });
   l.el.querySelectorAll('[data-keep]').forEach(e => { e.scrollLeft = keep[e.dataset.keep] || 0; });
 }
@@ -303,6 +328,7 @@ const act = {
   plan(v) { const n = note(top().id); changeNote(n.id, { plans: n.plans.map((p, i) => i === +v ? { ...p, done: !p.done } : p) }); },
   unplan(v) { const n = note(top().id); changeNote(n.id, { plans: n.plans.filter((_, i) => i !== +v) }); },
   passnote() { const n = note(top().id); changeNote(n.id, { passed: !n.passed }); },
+  turn(v) { const e = $('.slides', top().el); e.scrollBy({ left: +v * e.clientWidth, behavior: 'smooth' }); },
   shots() { if (!top().busy) $('#shots').click(); },
   chip(v) { ui.chip = v; ui.sub = '전체'; draw(top()); },
   sub(v) { ui.sub = v; draw(top()); },
@@ -389,12 +415,13 @@ document.addEventListener('paste', e => {
   const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/'));
   if (f) { e.preventDefault(); upload(f); }
 });
-async function small(f, max, q) { // 사진을 줄여 JPEG로 바꿉니다
+async function small(f, max, q, size) { // 사진을 줄여 JPEG로 바꿉니다
   const url = URL.createObjectURL(f), img = new Image(); img.src = url;
   try { await img.decode(); } catch { throw new Error('이 사진은 읽을 수 없어요.'); }
   const r = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
   c.width = Math.round(img.naturalWidth * r); c.height = Math.round(img.naturalHeight * r);
   const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+  size?.push([c.width, c.height]);
   return c.toDataURL('image/jpeg', q).split(',')[1];
 }
 $('#shots').addEventListener('change', e => { const F = [...e.target.files]; e.target.value = ''; shots(F); });
@@ -403,11 +430,11 @@ async function shots(F) { // 캡처를 읽어 인사이트를 다시 정리합�
   if (F.length > 12) return toast('캡처는 한 번에 12장까지 넣을 수 있어요.');
   l.busy = true; draw(l); toast('캡처 ' + F.length + '장을 읽고 있어요. 30초쯤 걸려요.'); busy++; seq++;
   try {
-    const images = []; for (const f of F) images.push(await small(f, 1400, .8));
-    const { insight } = await call({ do: 'photo', id: l.id, images }, NOTE);
+    const images = [], sizes = []; for (const f of F) images.push(await small(f, 1400, .8, sizes));
+    const { insight } = await call({ do: 'photo', id: l.id, images, sizes }, NOTE);
     if (D && note(l.id)) Object.assign(note(l.id), insight, { plans: note(l.id).plans, passed: note(l.id).passed, topic: note(l.id).topic === '기타' ? insight.topic : note(l.id).topic });
-    toast('캡처까지 읽고 다시 정리했어요.');
-  } catch (err) { fail(err); } finally { busy--; l.busy = false; if (D) { redraw(); keepCopy(); } settle(); }
+    toast('사진마다 설명을 붙였어요. 옆으로 넘겨 보세요.');
+  } catch (err) { fail(err); } finally { busy--; l.busy = false; if (D) { redraw(); if (top() === l) draw(l); keepCopy(); } settle(); }
 }
 async function upload(f) {
   const l = top(), p = item(l?.id);
@@ -419,6 +446,14 @@ async function upload(f) {
     redraw(); toast('사진을 넣었어요.'); if (top() === l && l.k === 'Photo') back();
   } catch (err) { fail(err); } finally { busy--; if (D) keepCopy(); settle(); }
 }
+
+addEventListener('message', e => { // 임베드가 알려주는 높이에 맞춥니다
+  if (!/^https:\/\/(www\.instagram|platform\.twitter)\.com$/.test(e.origin)) return;
+  const f = [...document.querySelectorAll('.embed iframe')].find(f => f.contentWindow === e.source); if (!f) return;
+  let d = e.data; try { if (typeof d === 'string') d = JSON.parse(d); } catch { return; }
+  const h = d?.type === 'MEASURE' ? d.details?.height : d?.['twttr.embed']?.method === 'twttr.private.resize' ? d['twttr.embed'].params?.[0]?.height : 0;
+  if (h > 100 && h < 3000) f.style.height = Math.ceil(h) + 'px';
+});
 
 // ---- 시작 ----
 function login(msg) {

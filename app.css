@@ -103,7 +103,7 @@ mark{background:#F6E27F;color:var(--ink);font-weight:600}
 
 .add .only{flex:1 0 100%;height:44px;border-color:var(--line);font-size:15px}
 
-.tip{display:block;width:100%;padding:18px 0;border-bottom:1px solid var(--line)}.tip>*{display:block}
+.tip{display:flex;align-items:center;gap:14px;width:100%;padding:18px 0;border-bottom:1px solid var(--line)}.tip>div{flex:1;min-width:0}.tip>div>*{display:block}.tip img{flex:none;width:84px;height:105px;object-fit:cover;border-radius:10px;background:var(--fill)}
 .tip small{font-size:13px;font-weight:600;color:var(--blue)}.tip b{margin-top:4px;font-size:18px;line-height:1.4;font-weight:700;letter-spacing:-.01em}.tip span{margin-top:8px;font-size:13px;color:var(--sub)}
 .today .blue{align-self:stretch;display:flex;flex-direction:column;background:var(--blue);color:#fff}.today .blue small{font-size:11px;font-weight:600}.today .blue strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden;margin-top:5px;font-size:14px;line-height:1.35;font-weight:700;letter-spacing:-.01em}
 .art.say{padding:8px;background:var(--blue);color:#fff;font-size:13px;line-height:1.35;font-weight:700;text-align:center}
@@ -115,9 +115,17 @@ mark{background:#F6E27F;color:var(--ink);font-weight:600}
 .from{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:20px;font-size:14px}
 .from a{flex:none;display:flex;align-items:center;height:44px;padding:0 16px;border-radius:10px;background:#fff;color:var(--blue);font-weight:600}
 .nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}.nums b{display:block;font-size:25px;line-height:1.2;font-weight:700;letter-spacing:-.03em}.nums span{display:block;margin-top:4px;font-size:13px;line-height:1.45;color:var(--sub)}
-.note ul{margin:8px 0 0;padding:0;list-style:none;font-size:16px;line-height:1.55}.note li{padding:13px 0;border-bottom:1px solid var(--line)}
+.note ul{margin:8px 0 0;padding:0;list-style:none;font-size:16px;line-height:1.55}.note li{padding:14px 0;border-bottom:1px solid var(--line)}.note li b{display:block;font-weight:700}.note li b+span{display:block;margin-top:3px;font-size:15px;color:var(--mid)}.note li a{color:var(--blue);text-decoration:underline;text-underline-offset:3px}
 .plan{display:flex;align-items:center;border-bottom:1px solid var(--line)}.plan button:first-child{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:54px;padding:10px 0;font-size:16px;line-height:1.45}
 .plan [aria-pressed=true]{color:var(--sub);text-decoration:line-through}.plan .x{flex:none;width:44px;height:44px;margin-right:-12px;display:flex;align-items:center;justify-content:center;color:var(--sub)}
 .todo{display:flex;gap:8px;margin-top:12px}.todo .field{flex:1;min-width:0;margin:0}.todo .main{flex:none;width:68px;min-height:50px;font-size:16px}
 .main.gray[aria-pressed=true]{background:var(--ink);color:#fff}
 .oops .main{height:auto;margin:0;color:var(--ink);background:#fff;min-height:48px;font-size:15px}
+.from span{min-width:0;line-height:1.5}
+.embed{margin:16px 0 0}.embed iframe{display:block;width:100%;max-width:440px;height:680px;margin:0 auto;border:0;border-radius:12px;background:var(--fill)}
+.cover{display:block;width:100%;margin-top:16px;border-radius:12px}
+.slides{display:flex;align-items:flex-start;gap:12px;margin:16px -16px 0;padding:0 16px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding:0 16px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.slides::-webkit-scrollbar{display:none}
+.slides figure{flex:none;width:100%;margin:0;scroll-snap-align:start;scroll-snap-stop:always}
+.shot{position:relative;width:100%;overflow:hidden;border-radius:14px;background:var(--fill)}.shot img{position:absolute;max-width:none}
+figcaption{padding-top:14px}figcaption small{font-size:13px;font-weight:600;color:var(--blue)}figcaption b{display:block;margin-top:3px;font-size:19px;line-height:1.4;letter-spacing:-.01em}figcaption p{margin-top:6px;font-size:16px;line-height:1.6;color:var(--mid)}
+.turn{display:flex;align-items:center;justify-content:space-between;margin-top:12px;font-size:13px;color:var(--sub)}.turn button{width:44px;height:44px;border-radius:22px;background:var(--fill);display:flex;align-items:center;justify-content:center}
