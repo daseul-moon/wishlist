@@ -218,18 +218,19 @@ const View = {
   },
   Insight(l) {
     const n = note(l.id), s = save(n.save_id), P = n.plans || [], done = P.filter(p => p.done).length;
-    const S = n.slides || [], em = S.length ? '' : embedOf(s), off = !em && !S.length && n.image && !dead.has(n.image);
+    const all = n.slides || [], post = embedOf(s), S = l.orig && post ? [] : all, em = S.length ? '' : post, off = !em && !S.length && n.image && !dead.has(n.image);
     return `<div class="scroll note"><div class="band"><button class="icon" data-do="back" aria-label="뒤로">${BACK}</button><button class="topic" data-do="open" data-k="Topic" data-id="${n.id}" aria-label="주제 바꾸기, 지금은 ${esc(n.topic)}">${esc(n.topic)}${svg('<path d="M5 9l7 7 7-7"/>', 14, 2.4)}</button><h1>${esc(n.line)}</h1><div class="from"><span>${esc([s?.title, whence(n)].filter(Boolean).join(' · '))}</span><a href="${esc(/^https?:/.test(s?.url || '') ? s.url : '#')}" target="_blank" rel="noopener">원본 보기</a></div></div>`
+      + (all.length && post ? `<div class="states pair"><button data-do="orig" data-v="" aria-pressed="${!l.orig}">사진과 설명</button><button data-do="orig" data-v="1" aria-pressed="${!!l.orig}">원본 게시물 (영상)</button></div>` : '')
       + (S.length ? `<div class="slides" data-keep="slides" tabindex="0" aria-label="게시물 사진과 설명">${S.map((x, i) => slide(x, i, S.length)).join('')}</div>${S.length > 1 ? `<div class="turn"><button data-do="turn" data-v="-1" aria-label="이전 사진">${svg('<path d="M15 4l-8 8 8 8"/>', 22)}</button><span>옆으로 넘겨 보세요</span><button data-do="turn" data-v="1" aria-label="다음 사진">${svg('<path d="M9 4l8 8-8 8"/>', 22)}</button></div>` : ''}` : '')
       + (em ? `<div class="embed" data-src="${esc(em)}"><iframe src="${esc(em)}" title="원본 게시물" scrolling="no" allow="encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe></div>` : '')
       + (off ? `<img class="cover" src="${esc(n.image)}" alt="" referrerpolicy="no-referrer">` : '')
       + (n.numbers?.length ? `<h2>숫자로 보면</h2><div class="nums">${n.numbers.map(x => `<div><b>${esc(x.value)}</b><span>${esc(x.label)}</span></div>`).join('')}</div>` : '')
       + (n.points?.length ? `<h2>한눈에 정리</h2><ul>${n.points.map(t => `<li>${point(t)}</li>`).join('')}</ul>` : '')
-      + (S.length ? '' : `<div class="oops" style="margin-top:24px;padding-bottom:14px"><p style="margin:0 0 12px;color:var(--ink)">${n.points?.length ? '사진마다 설명을 붙여서 한 장씩 넘겨 보고 싶으면, 게시물을 순서대로 캡처해서 넣어주세요.' : '링크만으로는 내용을 읽지 못했어요. 캡처를 넣어주면 정리할게요.'}</p><button class="main gray" data-do="shots">${l.busy ? '캡처를 읽고 있어요' : '캡처 고르기'}</button></div>`)
+      + (all.length ? '' : `<div class="oops" style="margin-top:24px;padding-bottom:14px"><p style="margin:0 0 12px;color:var(--ink)">${n.points?.length ? '사진마다 설명을 붙여서 한 장씩 넘겨 보고 싶으면, 게시물을 순서대로 캡처해서 넣어주세요.' : '링크만으로는 내용을 읽지 못했어요. 캡처를 넣어주면 정리할게요.'}</p><button class="main gray" data-do="shots">${l.busy ? '캡처를 읽고 있어요' : '캡처 고르기'}</button></div>`)
       + `<h2>내가 해볼 것 ${P.length ? `<small>${P.length}개 중 ${done}개 해봤어요</small>` : ''}</h2>${P.map((p, i) => `<div class="plan"><button data-do="plan" data-v="${i}" aria-pressed="${!!p.done}"><span class="tick"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="2.2" aria-hidden="true"><path d="M3 8.5l3.5 3.5L13 4.5"/></svg></span><span>${esc(p.text)}</span></button><button class="x" data-do="unplan" data-v="${i}" aria-label="${esc(p.text)} 지우기">${svg('<path d="M5 5l14 14M19 5L5 19"/>', 18)}</button></div>`).join('')}`
       + `<form class="todo"><input class="field" data-plan aria-label="해볼 것 추가" placeholder="해볼 것 추가" maxlength="200" autocomplete="off" enterkeyhint="done" value="${esc(l.draft)}"><button class="main">추가</button></form>`
       + `<button class="main gray" style="margin-top:32px" data-do="passnote" aria-pressed="${n.passed}">패스</button><p class="hint">${n.passed ? '목록에서 빠졌어요. 찾기에서는 계속 나와요. 다시 누르면 돌아와요.' : '패스하면 목록과 ‘오늘 다시 볼 3개’에서 빠져요.'}</p>`
-      + (S.length ? `<button class="more" style="margin-top:20px;border-top:1px solid var(--line)" data-do="shots">${l.busy ? '캡처를 읽고 있어요' : '캡처 다시 고르기'}${GO}</button>` : '') + '</div>';
+      + (all.length ? `<button class="more" style="margin-top:20px;border-top:1px solid var(--line)" data-do="shots">${l.busy ? '캡처를 읽고 있어요' : '캡처 다시 고르기'}${GO}</button>` : '') + '</div>';
   },
   Topic(l) {
     const n = note(l.id);
@@ -333,6 +334,7 @@ const act = {
   plan(v) { const n = note(top().id); changeNote(n.id, { plans: n.plans.map((p, i) => i === +v ? { ...p, done: !p.done } : p) }); },
   unplan(v) { const n = note(top().id); changeNote(n.id, { plans: n.plans.filter((_, i) => i !== +v) }); },
   passnote() { const n = note(top().id); changeNote(n.id, { passed: !n.passed }); },
+  orig(v) { top().orig = !!v; draw(top()); },
   turn(v) { const e = $('.slides', top().el); e.scrollBy({ left: +v * e.clientWidth, behavior: 'smooth' }); },
   shots() { if (!top().busy) $('#shots').click(); },
   chip(v) { ui.chip = v; ui.sub = '전체'; draw(top()); },
@@ -439,7 +441,7 @@ async function shots(F) { // 캡처를 읽어 인사이트를 다시 정리합�
     const { insight } = await call({ do: 'photo', id: l.id, images, sizes }, NOTE);
     if (D && note(l.id)) Object.assign(note(l.id), insight, { plans: note(l.id).plans, passed: note(l.id).passed, topic: note(l.id).topic === '기타' ? insight.topic : note(l.id).topic });
     toast('사진마다 설명을 붙였어요. 옆으로 넘겨 보세요.');
-  } catch (err) { fail(err); } finally { busy--; l.busy = false; if (D) { redraw(); if (top() === l) draw(l); keepCopy(); } settle(); }
+  } catch (err) { fail(err); } finally { busy--; l.busy = l.orig = false; if (D) { redraw(); if (top() === l) draw(l); keepCopy(); } settle(); }
 }
 async function upload(f) {
   const l = top(), p = item(l?.id);
