@@ -232,7 +232,7 @@ const View = {
     const asks = (posts ? `<div class="ask wait">게시물 ${posts}개를 정리하고 있어요. 1분쯤 걸려요</div>` : '')
       + D.saves.filter(s => s.status === 'failed' && !tube(s) && !s.chosen_at).map(s => `<div class="oops"><b>${esc(s.title || s.url)}</b><p>${esc(s.message || '글을 정리하지 못했어요.')}</p><button data-do="again" data-id="${s.id}">다시 읽기</button><button data-do="hide" data-id="${s.id}">지우기</button></div>`).join('');
     return `<div class="scroll">${bar('NHome')}${adder()}<div class="asks">${asks}</div>`
-      + (P.length ? `<div class="head day"><h1>오늘 다시 볼 글</h1><span>${n === P.length ? `오늘 ${n}개 다 봤어요` : `${P.length}개 중 ${n}개 봤어요`}</span></div><div class="roll" data-keep="roll">${P.map(p => `<button class="face" data-do="open" data-k="Insight" data-id="${p.id}"><span class="pic">${face(p.n)}</span><span class="flag">${WHY[p.why] || WHY.more}</span>${seenToday(p.id) ? '<span class="flag seen">봤어요</span>' : ''}<span class="sum"><strong>${esc(tie(p.n.short || p.n.line))}</strong><span>${gist(p.n)}</span></span></button>`).join('')}</div>${P.length > 1 ? `<div class="dots" aria-hidden="true">${P.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('')}</div>` : ''}<h2 class="late">최근 담은 글</h2>${N.map(n => `<button class="brief" data-do="open" data-k="Insight" data-id="${n.id}"><b>${esc(tie(n.line))}</b><span>${esc(whence(n))}</span></button>`).join('')}`
+      + (P.length ? `<div class="head day"><h1>오늘 다시 볼 글</h1><span>${n === P.length ? `오늘 ${n}개 다 봤어요` : `${P.length}개 중 ${n}개 봤어요`}</span></div><div class="wind"><div class="roll" data-keep="roll">${P.map(p => `<button class="face" data-do="open" data-k="Insight" data-id="${p.id}"><span class="pic">${face(p.n)}</span><span class="flag">${WHY[p.why] || WHY.more}</span>${seenToday(p.id) ? '<span class="flag seen">봤어요</span>' : ''}<span class="sum"><strong>${esc(tie(p.n.short || p.n.line))}</strong><span>${gist(p.n)}</span></span></button>`).join('')}</div>${P.length > 1 ? `<button class="arrow prev" data-do="roll" data-v="-1" aria-label="이전 글"><span>${svg('<path d="M15 5l-7 7 7 7"/>', 20, 2.4)}</span></button><button class="arrow next" data-do="roll" data-v="1" aria-label="다음 글"><span>${svg('<path d="M9 5l7 7-7 7"/>', 20, 2.4)}</span></button>` : ''}</div>${P.length > 1 ? `<div class="dots" aria-hidden="true">${P.map((_, i) => `<i${i ? '' : ' class="on"'}></i>`).join('')}</div>` : ''}<h2 class="late">최근 담은 글</h2>${N.map(n => `<button class="brief" data-do="open" data-k="Insight" data-id="${n.id}"><b>${esc(tie(n.line))}</b><span>${esc(whence(n))}</span></button>`).join('')}`
         : `<p class="none-msg">아직 담은 글이 없어요.<br>게시물을 보다가 공유 버튼으로 넣어보세요.</p>`) + `</div>${nav('NHome')}`;
   },
   Find() {
@@ -398,6 +398,7 @@ const act = {
   plan(v) { const n = note(top().id); changeNote(n.id, { plans: n.plans.map((p, i) => i === +v ? { ...p, done: !p.done } : p) }); },
   unplan(v) { const n = note(top().id); changeNote(n.id, { plans: n.plans.filter((_, i) => i !== +v) }); },
   did(v, e) { const n = note(e.dataset.id); changeNote(n.id, { plans: n.plans.map((p, i) => i === +v ? { ...p, done: !p.done } : p) }); },
+  roll(v) { const r = $('.roll', top().el); ui.held = true; rollTo(r, (spot(r) + +v + r.children.length) % r.children.length); },
   panel(v) { panel(v); },
   shut() { panel(''); },
   side(v) { panel(''); if (idea(ui.menu) !== idea(v)) act.menu(v); },
@@ -539,10 +540,23 @@ addEventListener('message', e => { // 임베드가 알려주는 높이에 맞춥
 
 // ---- 카드 넘기기: 4.5초마다 다음 장, 손을 대면 멈춥니다 ----
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const glide = () => calm.matches ? 'instant' : 'smooth'; // 움직임 줄이기를 켠 기기에서는 미끄러지지 않고 바로 바뀝니다
+const spot = r => Math.round(r.scrollLeft / (r.clientWidth || 1));
+const rollTo = (r, i) => r.scrollTo({ left: r.children[i].offsetLeft - r.children[0].offsetLeft, behavior: glide() });
 setInterval(() => {
   const l = D && top(), r = l?.k === 'NHome' && $('.roll', l.el); if (!r || ui.held || ui.panel || document.hidden || r.children.length < 2) return;
-  const at = Math.round(r.scrollLeft / r.clientWidth); r.scrollTo({ left: r.children[(at + 1) % r.children.length].offsetLeft - r.children[0].offsetLeft, behavior: calm.matches ? 'instant' : 'smooth' }); // 움직임 줄이기를 켠 기기에서는 미끄러지지 않고 바로 바뀝니다
+  rollTo(r, (spot(r) + 1) % r.children.length);
 }, 4500);
+// PC에서는 마우스로 잡아 끌어도 넘어갑니다
+let drag = null, dragged = false;
+document.addEventListener('pointerdown', e => { dragged = false; const r = e.target.closest?.('.roll'); if (r && e.pointerType === 'mouse' && e.button === 0) drag = { r, x: e.clientX, left: r.scrollLeft, at: spot(r) }; });
+document.addEventListener('pointermove', e => { if (!drag) return; const d = e.clientX - drag.x; if (Math.abs(d) > 6) { dragged = true; drag.r.classList.add('drag'); } if (dragged) drag.r.scrollLeft = drag.left - d; });
+for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, e => {
+  if (!drag) return; const { r, x, at } = drag, d = e.clientX - x; drag = null; if (!dragged) return;
+  rollTo(r, Math.max(0, Math.min(r.children.length - 1, at + (d < -50 ? 1 : d > 50 ? -1 : 0)))); setTimeout(() => r.classList.remove('drag'), 450);
+});
+document.addEventListener('dragstart', e => { if (e.target.closest?.('.roll')) e.preventDefault(); });
+document.addEventListener('click', e => { if (dragged && e.target.closest?.('.roll')) { e.stopPropagation(); e.preventDefault(); } dragged = false; }, true); // 끌다가 글이 열리지 않게 합니다
 for (const t of ['pointerdown', 'wheel', 'focusin']) document.addEventListener(t, e => { if (e.target.closest?.('.roll')) ui.held = true; }, { passive: true });
 document.addEventListener('scroll', e => { if (e.target.matches?.('.roll')) dots(e.target.closest('.layer')); }, true);
 
