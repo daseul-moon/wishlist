@@ -81,7 +81,12 @@ function embedOf(s) {
 }
 const thumb = n => n.slides?.[0]?.photo || n.image || '';
 function slide(x, i, n) { // 캡처에서 게시물 사진 부분만 보이게 잘라 보여줍니다
-  const [t, l, b, r] = x.box, w = (r - l) / 1000, h = (b - t) / 1000;
+  let [t, l, b, r] = x.box; const tall = x.h / x.w;
+  if (tall < 1.5) [t, l, b, r] = [0, 0, 1000, 1000]; // 이미 게시물만 있는 사진은 그대로 둡니다
+  else { // 휴대폰 화면 캡처: 가로는 다 쓰고, 세로는 게시물 비율(정사각형~4:5)보다 짧게 자르지 않습니다
+    l = 0; r = 1000; if (b - t < 1000 / tall) { t = Math.max(0, t - 15); b = Math.min(1000, t + 1250 / tall); }
+  }
+  const w = (r - l) / 1000, h = (b - t) / 1000;
   return `<figure><div class="shot" style="aspect-ratio:${(w * x.w).toFixed(1)}/${(h * x.h).toFixed(1)}"><img src="${esc(x.photo)}" alt="" style="width:${100 / w}%;height:${100 / h}%;left:${-l / 10 / w}%;top:${-t / 10 / h}%"></div><figcaption><small>${i + 1} / ${n}</small>${x.title ? `<b>${esc(x.title)}</b>` : ''}${x.text ? `<p>${esc(x.text)}</p>` : ''}</figcaption></figure>`;
 }
 function point(t) { // '제목: 설명'은 두 줄로, 사이트 주소는 누를 수 있게
