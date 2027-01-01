@@ -129,4 +129,4 @@ mark{background:#F6E27F;color:var(--ink);font-weight:600}
 .shot{position:relative;width:100%;overflow:hidden;border-radius:14px;background:var(--fill)}.shot img{position:absolute;max-width:none}
 figcaption{padding-top:14px}figcaption small{font-size:13px;font-weight:600;color:var(--blue)}figcaption b{display:block;margin-top:3px;font-size:19px;line-height:1.4;letter-spacing:-.01em}figcaption p{margin-top:6px;font-size:16px;line-height:1.6;color:var(--mid)}
 .turn{display:flex;align-items:center;justify-content:space-between;margin-top:12px;font-size:13px;color:var(--sub)}.turn button{width:44px;height:44px;border-radius:22px;background:var(--fill);display:flex;align-items:center;justify-content:center}
-.states.pair{grid-template-columns:1fr 1fr;margin-top:16px}
+.slides.words{margin-top:12px}.slides.words figcaption{min-height:112px;padding:14px 16px;border-radius:14px;background:#E9EBFC}.slides.words figcaption p{color:var(--ink)}figcaption i{font-style:normal;font-weight:500;color:var(--sub)}figcaption a{color:var(--blue);text-decoration:underline;text-underline-offset:3px}.slides.words+.turn{margin-top:8px}
