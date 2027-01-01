@@ -102,3 +102,22 @@ mark{background:#F6E27F;color:var(--ink);font-weight:600}
 .today .art{background:rgba(255,255,255,.72)!important}.today .art.shop img{padding:4px}
 
 .add .only{flex:1 0 100%;height:44px;border-color:var(--line);font-size:15px}
+
+.tip{display:block;width:100%;padding:18px 0;border-bottom:1px solid var(--line)}.tip>*{display:block}
+.tip small{font-size:13px;font-weight:600;color:var(--blue)}.tip b{margin-top:4px;font-size:18px;line-height:1.4;font-weight:700;letter-spacing:-.01em}.tip span{margin-top:8px;font-size:13px;color:var(--sub)}
+.today .blue{align-self:stretch;display:flex;flex-direction:column;background:var(--blue);color:#fff}.today .blue small{font-size:11px;font-weight:600}.today .blue strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden;margin-top:5px;font-size:14px;line-height:1.35;font-weight:700;letter-spacing:-.01em}
+.art.say{padding:8px;background:var(--blue);color:#fff;font-size:13px;line-height:1.35;font-weight:700;text-align:center}
+.note h2{margin-top:30px}.note h2 small{font-size:14px;font-weight:500;color:var(--sub)}
+.band{margin:calc(-20px - var(--top)) -16px 0;padding:calc(16px + var(--top)) 16px 26px;background:var(--blue);color:#fff}
+.band .icon{margin:0 0 0 -6px}.band :focus-visible{outline-color:#fff}
+.band .topic{display:flex;align-items:center;gap:5px;height:44px;margin-top:2px;font-size:14px;font-weight:600}
+.band h1{font-size:29px;line-height:1.34;letter-spacing:-.03em}
+.from{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:20px;font-size:14px}
+.from a{flex:none;display:flex;align-items:center;height:44px;padding:0 16px;border-radius:10px;background:#fff;color:var(--blue);font-weight:600}
+.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}.nums b{display:block;font-size:25px;line-height:1.2;font-weight:700;letter-spacing:-.03em}.nums span{display:block;margin-top:4px;font-size:13px;line-height:1.45;color:var(--sub)}
+.note ul{margin:8px 0 0;padding:0;list-style:none;font-size:16px;line-height:1.55}.note li{padding:13px 0;border-bottom:1px solid var(--line)}
+.plan{display:flex;align-items:center;border-bottom:1px solid var(--line)}.plan button:first-child{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:54px;padding:10px 0;font-size:16px;line-height:1.45}
+.plan [aria-pressed=true]{color:var(--sub);text-decoration:line-through}.plan .x{flex:none;width:44px;height:44px;margin-right:-12px;display:flex;align-items:center;justify-content:center;color:var(--sub)}
+.todo{display:flex;gap:8px;margin-top:12px}.todo .field{flex:1;min-width:0;margin:0}.todo .main{flex:none;width:68px;min-height:50px;font-size:16px}
+.main.gray[aria-pressed=true]{background:var(--ink);color:#fff}
+.oops .main{height:auto;margin:0;color:var(--ink);background:#fff;min-height:48px;font-size:15px}
